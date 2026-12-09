@@ -131,8 +131,8 @@ test('dashboard shows empty patrol status when there are no checkpoints', functi
     $response->assertOk()
         ->assertSee('Status Patroli Hari Ini')
         ->assertSee('Belum ada checkpoint pada jadwal hari ini')
-        ->assertSee('Monitoring Status Patroli Mingguan')
-        ->assertSee('Belum ada data patroli mingguan')
+        ->assertSee('Monitoring Status Patroli')
+        ->assertSee('Belum ada data patroli pada rentang ini')
         ->assertSee('Tidak ada insiden hari ini');
 
     expect($response->viewData('patrolStatus'))->toMatchArray([
@@ -303,8 +303,8 @@ test('dashboard exposes weekly patrol status and incident data', function () {
     ]);
 
     $response = $this->actingAs($admin)->get('/dashboard')->assertOk()
-        ->assertSee('Monitoring Status Patroli Mingguan')
-        ->assertSee('Mingguan');
+        ->assertSee('Monitoring Status Patroli')
+        ->assertSee('7 Hari');
 
     $weekly = $response->viewData('weeklyPatrol');
     $days = collect($weekly['days']);
@@ -574,4 +574,66 @@ test('dashboard missed modal exposes date filter controls', function () {
         ->assertSee('Tanggal operasional')
         ->assertSee('missed-checkpoints')
         ->assertSee('openMissed()', false);
+});
+
+test('chart range preset 14 dan 30 hari memakai jumlah hari yang dipilih', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+
+    $fourteen = $this->actingAs($admin)->get('/dashboard?chart_range=14')->assertOk();
+    $days14 = collect($fourteen->viewData('weeklyPatrol')['days']);
+
+    expect($days14)->toHaveCount(14)
+        ->and($days14->first()['date'])->toBe('2026-11-06')
+        ->and($days14->last()['date'])->toBe('2026-11-19')
+        ->and($fourteen->viewData('weeklyPatrol')['range_key'])->toBe('14');
+
+    $thirty = $this->actingAs($admin)->get('/dashboard?chart_range=30')->assertOk();
+    $days30 = collect($thirty->viewData('weeklyPatrol')['days']);
+
+    expect($days30)->toHaveCount(30)
+        ->and($days30->first()['date'])->toBe('2026-10-21')
+        ->and($days30->last()['date'])->toBe('2026-11-19')
+        ->and($thirty->viewData('weeklyPatrol')['range_key'])->toBe('30');
+});
+
+test('chart range kustom memakai tanggal dari dan sampai pilihan user', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+
+    $response = $this->actingAs($admin)
+        ->get('/dashboard?chart_range=custom&chart_from=2026-11-10&chart_to=2026-11-15')
+        ->assertOk();
+
+    $weekly = $response->viewData('weeklyPatrol');
+    $days = collect($weekly['days']);
+
+    expect($days)->toHaveCount(6)
+        ->and($days->first()['date'])->toBe('2026-11-10')
+        ->and($days->last()['date'])->toBe('2026-11-15')
+        ->and($weekly['range_key'])->toBe('custom');
+});
+
+test('chart range kustom divalidasi tanggal, urutan, batas 90 hari, dan tanggal masa depan', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+
+    $this->actingAs($admin)
+        ->get('/dashboard?chart_range=custom')
+        ->assertSessionHasErrors(['chart_from', 'chart_to']);
+
+    $this->actingAs($admin)
+        ->get('/dashboard?chart_range=custom&chart_from=2026-11-15&chart_to=2026-11-10')
+        ->assertSessionHasErrors('chart_to');
+
+    $this->actingAs($admin)
+        ->get('/dashboard?chart_range=custom&chart_from=2026-08-01&chart_to=2026-11-19')
+        ->assertSessionHasErrors('chart_to');
+
+    $this->actingAs($admin)
+        ->get('/dashboard?chart_range=custom&chart_from=2026-11-01&chart_to=2026-12-01')
+        ->assertSessionHasErrors('chart_to');
 });

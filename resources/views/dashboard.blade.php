@@ -334,10 +334,13 @@
             $chartRight = 16;
             $chartTop = 16;
             $chartHeight = 184;
-            $chartWidth = 720 - $chartLeft - $chartRight;
+            $dayCount = max($weeklyDays->count(), 1);
+            $groupWidth = max((720 - $chartLeft - $chartRight) / $dayCount, 56);
+            $chartWidth = $groupWidth * $dayCount;
+            $viewWidth = $chartLeft + $chartWidth + $chartRight;
             $chartBottom = $chartTop + $chartHeight;
-            $groupWidth = $chartWidth / max($weeklyDays->count(), 1);
-            $barWidth = 36;
+            $barWidth = min(36, max(12, $groupWidth * 0.5));
+            $labelStep = max(1, (int) ceil($dayCount / 10));
 
             $incidentTop = 224;
             $incidentHeight = 28;
@@ -358,17 +361,47 @@
                 })
                 ->implode(' ');
         @endphp
-        <div class="xl:col-span-2 order-2 soft-card overflow-hidden flex flex-col">
+        <div id="monitoring-patroli" class="xl:col-span-2 order-2 soft-card overflow-hidden flex flex-col">
             <div class="p-md border-b border-outline-variant bg-surface-container-low">
-                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-sm">
+                <div class="flex flex-col gap-sm lg:flex-row lg:items-start lg:justify-between">
                     <div>
-                        <h3 class="text-headline-md font-headline-md text-on-surface">Monitoring Status Patroli Mingguan</h3>
-                        <p class="text-body-sm font-body-sm text-secondary">7 hari terakhir &bull; {{ $weeklyPatrol['range_label'] }}</p>
+                        <h3 class="text-headline-md font-headline-md text-on-surface">Monitoring Status Patroli</h3>
+                        <p class="text-body-sm font-body-sm text-secondary">{{ $weeklyPatrol['day_count'] }} hari &bull; {{ $weeklyPatrol['range_label'] }}</p>
                     </div>
-                    <span class="inline-flex w-fit items-center gap-1 rounded-full border border-outline-variant bg-surface-bright px-sm py-1 text-label-md font-label-md text-secondary">
-                        <span class="material-symbols-outlined text-[14px]">calendar_month</span>
-                        Mingguan
-                    </span>
+
+                    <form method="GET" action="{{ route('dashboard') }}#monitoring-patroli"
+                          class="flex flex-col gap-xs"
+                          x-data="{ range: '{{ $weeklyPatrol['range_key'] }}' }">
+                        <div class="flex items-center gap-xs">
+                            <select name="chart_range" x-model="range"
+                                    @change="if ($event.target.value !== 'custom') $el.form.submit()"
+                                    class="rounded-xl border border-outline-variant bg-surface-bright py-1.5 pl-sm pr-8 text-body-sm font-body-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10">
+                                <option value="7">7 Hari</option>
+                                <option value="14">14 Hari</option>
+                                <option value="30">30 Hari</option>
+                                <option value="custom">Kustom</option>
+                            </select>
+                            <button type="submit" x-show="range === 'custom'" x-cloak
+                                    class="inline-flex items-center gap-xs rounded-xl bg-primary px-md py-1.5 text-body-sm font-bold text-on-primary transition-opacity hover:opacity-90">
+                                <span class="material-symbols-outlined text-[16px]">filter_alt</span>
+                                Terapkan
+                            </button>
+                        </div>
+
+                        <div x-show="range === 'custom'" x-cloak class="flex flex-wrap items-center gap-xs">
+                            <input type="date" name="chart_from" value="{{ request('chart_from') }}" max="{{ $today }}"
+                                   class="rounded-xl border border-outline-variant bg-surface-bright px-sm py-1.5 text-body-sm text-on-surface outline-none focus:border-primary">
+                            <span class="text-label-md text-secondary">s/d</span>
+                            <input type="date" name="chart_to" value="{{ request('chart_to') }}" max="{{ $today }}"
+                                   class="rounded-xl border border-outline-variant bg-surface-bright px-sm py-1.5 text-body-sm text-on-surface outline-none focus:border-primary">
+                        </div>
+
+                        @if($errors->has('chart_range') || $errors->has('chart_from') || $errors->has('chart_to'))
+                            <p class="text-[11px] font-semibold text-red-600">
+                                {{ $errors->first('chart_range') ?: $errors->first('chart_from') ?: $errors->first('chart_to') }}
+                            </p>
+                        @endif
+                    </form>
                 </div>
             </div>
             <div class="p-md">
@@ -396,9 +429,9 @@
 
                 @if($weeklyTotal > 0 || $weeklyIncidents > 0)
                 <div class="overflow-x-auto">
-                    <svg class="h-auto w-full min-w-[560px]" viewBox="0 0 720 296" role="img"
-                        aria-label="Monitoring status patroli 7 hari terakhir: {{ $weeklyPatrol['summary']['selesai'] }} selesai, {{ $weeklyPatrol['summary']['menunggu'] }} menunggu, {{ $weeklyPatrol['summary']['terlewat'] }} terlewat, {{ $weeklyIncidents }} insiden">
-                        <title>Monitoring status patroli mingguan</title>
+                    <svg class="h-auto w-full" style="min-width: {{ $viewWidth }}px" viewBox="0 0 {{ $viewWidth }} 296" role="img"
+                        aria-label="Monitoring status patroli {{ $weeklyPatrol['day_count'] }} hari: {{ $weeklyPatrol['summary']['selesai'] }} selesai, {{ $weeklyPatrol['summary']['menunggu'] }} menunggu, {{ $weeklyPatrol['summary']['terlewat'] }} terlewat, {{ $weeklyIncidents }} insiden">
+                        <title>Monitoring status patroli</title>
 
                         @for($tick = 0; $tick <= 4; $tick++)
                             @php $gridY = $chartBottom - ($tick / 4) * $chartHeight; @endphp
@@ -436,16 +469,20 @@
                                 <title>{{ $day['date_label'] }} &bull; Selesai: {{ $day['selesai'] }}, Menunggu: {{ $day['menunggu'] }}, Terlewat: {{ $day['terlewat'] }}, Insiden: {{ $day['insiden'] }}</title>
                             </rect>
 
+                            @if($index % $labelStep === 0 || $index === $dayCount - 1)
                             <text x="{{ $center }}" y="{{ $incidentTop - 8 }}" text-anchor="middle" font-size="10" font-weight="700"
                                 fill="#be123c">{{ $day['insiden'] > 0 ? $day['insiden'] : '' }}</text>
+                            @endif
 
                             <rect x="{{ $chartLeft + $groupWidth * $index }}" y="{{ $incidentTop - 4 }}" width="{{ $groupWidth }}" height="{{ $incidentHeight + 8 }}"
                                 fill="#fff1f2" rx="4" />
 
+                            @if($index % $labelStep === 0 || $index === $dayCount - 1)
                             <text x="{{ $center }}" y="270" text-anchor="middle" font-size="11" font-weight="700"
                                 fill="{{ $day['is_today'] ? '#0f172a' : '#64748b' }}">{{ $day['label'] }}</text>
                             <text x="{{ $center }}" y="285" text-anchor="middle" font-size="9"
                                 fill="{{ $day['is_today'] ? '#334155' : '#94a3b8' }}">{{ $day['date_label'] }}</text>
+                            @endif
                         @endforeach
 
                         @if($weeklyIncidents > 0)
@@ -477,7 +514,7 @@
                     <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center mb-sm">
                         <span class="material-symbols-outlined text-secondary text-[28px]">query_stats</span>
                     </div>
-                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Belum ada data patroli mingguan</p>
+                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Belum ada data patroli pada rentang ini</p>
                     <p class="text-body-sm font-body-sm text-secondary">Data akan muncul setelah checkpoint atau insiden tercatat.</p>
                 </div>
                 @endif

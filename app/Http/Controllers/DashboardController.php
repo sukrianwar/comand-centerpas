@@ -13,6 +13,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -77,8 +79,11 @@ class DashboardController extends Controller
         // ── Insiden hari ini ─────────────────────────────────────────────────
         $incidentsToday = Incident::whereDate('reported_at', $today)->count();
 
-        // ── Monitoring status patroli 7 hari terakhir ────────────────────────
-        $weeklyPatrol = $this->weeklyPatrolStatus();
+        // ── Monitoring status patroli sesuai rentang waktu pilihan user ─────
+        $chartRange = $this->chartRange($request);
+        $weeklyPatrol = $this->weeklyPatrolStatus($chartRange['start'], $chartRange['end']);
+        $weeklyPatrol['range_key'] = $chartRange['key'];
+        $weeklyPatrol['day_count'] = $chartRange['day_count'];
 
         // ── Log patroli terbaru (feed real-time lintas tanggal) ──────────────
         $recentLogs = PatrolLog::with(['user', 'checkpoint'])
@@ -362,39 +367,120 @@ class DashboardController extends Controller
     }
 
     /**
-     * Rekap status checkpoint dan insiden untuk 7 hari terakhir.
+     * Rentang waktu chart monitoring status patroli dari query string.
+     *
+     * @return array{key: string, start: Carbon, end: Carbon, label: string, day_count: int}
+     */
+    private function chartRange(Request $request): array
+    {
+        $validator = Validator::make($request->query(), [
+            'chart_range' => ['nullable', Rule::in(['7', '14', '30', 'custom'])],
+            'chart_from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'chart_to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ], [
+            'chart_range.in' => 'Rentang chart tidak valid.',
+            'chart_from.date_format' => 'Tanggal awal tidak valid.',
+            'chart_from.before_or_equal' => 'Tanggal awal tidak boleh melebihi hari ini.',
+            'chart_to.date_format' => 'Tanggal akhir tidak valid.',
+            'chart_to.before_or_equal' => 'Tanggal akhir tidak boleh melebihi hari ini.',
+        ]);
+
+        $validator->after(function ($validator) use ($request) {
+            if ($request->query('chart_range') !== 'custom') {
+                return;
+            }
+
+            $from = $request->query('chart_from');
+            $to = $request->query('chart_to');
+
+            if (! $from || ! $to) {
+                if (! $from) {
+                    $validator->errors()->add('chart_from', 'Tanggal awal wajib diisi untuk rentang kustom.');
+                }
+
+                if (! $to) {
+                    $validator->errors()->add('chart_to', 'Tanggal akhir wajib diisi untuk rentang kustom.');
+                }
+
+                return;
+            }
+
+            if ($validator->errors()->has('chart_from') || $validator->errors()->has('chart_to')) {
+                return;
+            }
+
+            $start = Carbon::parse($from);
+            $end = Carbon::parse($to);
+
+            if ($end->lt($start)) {
+                $validator->errors()->add('chart_to', 'Tanggal akhir harus sama atau setelah tanggal awal.');
+
+                return;
+            }
+
+            if ($start->diffInDays($end) + 1 > 90) {
+                $validator->errors()->add('chart_to', 'Rentang kustom maksimal 90 hari.');
+            }
+        });
+
+        $validated = $validator->validate();
+
+        $key = $validated['chart_range'] ?? '7';
+        $today = now()->startOfDay();
+
+        if ($key === 'custom') {
+            $start = Carbon::parse($validated['chart_from'])->startOfDay();
+            $end = Carbon::parse($validated['chart_to'])->startOfDay();
+        } else {
+            $end = $today->copy();
+            $start = $today->copy()->subDays(((int) $key) - 1);
+        }
+
+        return [
+            'key' => $key,
+            'start' => $start,
+            'end' => $end,
+            'label' => $start->copy()->locale('id')->translatedFormat('d M')
+                .' – '.$end->copy()->locale('id')->translatedFormat('d M Y'),
+            'day_count' => (int) $start->diffInDays($end) + 1,
+        ];
+    }
+
+    /**
+     * Rekap status checkpoint dan insiden pada rentang tanggal tertentu.
      *
      * Status patroli dihitung dari tanggal operasional (tanggal mulai shift),
      * sehingga scan shift malam pukul 02:00 masuk ke hari sebelumnya. Checkpoint
      * yang sudah discan masuk selesai; sisanya menunggu atau terlewat tergantung
      * apakah occurrence sudah berakhir.
      */
-    private function weeklyPatrolStatus(): array
+    private function weeklyPatrolStatus(Carbon $startDate, Carbon $endDate): array
     {
         $now = now();
-        $startDate = $now->copy()->startOfDay()->subDays(6);
-        $endDate = $now->copy()->endOfDay();
+        $startDate = $startDate->copy()->startOfDay();
+        $endDate = $endDate->copy()->startOfDay();
+        $dayCount = (int) $startDate->diffInDays($endDate) + 1;
 
         $schedules = PatrolSchedule::with(['checkpoints:id,checkpoint_name', 'days'])
             ->whereIn('status', ['scheduled', 'ongoing', 'completed', 'missed'])
             ->get();
 
         $logsByDate = PatrolLog::query()
-            ->whereBetween('operational_date', [$startDate->toDateString(), $now->toDateString()])
+            ->whereBetween('operational_date', [$startDate->toDateString(), $endDate->toDateString()])
             ->orderBy('id')
             ->get(['id', 'patrol_schedule_id', 'checkpoint_id', 'operational_date', 'status'])
             ->filter(fn (PatrolLog $log) => $log->operational_date !== null)
             ->groupBy(fn (PatrolLog $log) => $log->operational_date->toDateString());
 
         $incidentCounts = Incident::query()
-            ->whereBetween('reported_at', [$startDate, $endDate])
+            ->whereBetween('reported_at', [$startDate, $endDate->copy()->endOfDay()])
             ->get(['reported_at'])
             ->groupBy(fn (Incident $incident) => $incident->reported_at->toDateString())
             ->map->count();
 
         $dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
-        $days = collect(range(0, 6))->map(function (int $offset) use ($dayNames, $incidentCounts, $logsByDate, $now, $schedules, $startDate) {
+        $days = collect(range(0, $dayCount - 1))->map(function (int $offset) use ($dayNames, $incidentCounts, $logsByDate, $now, $schedules, $startDate) {
             $date = $startDate->copy()->addDays($offset);
             $dateKey = $date->toDateString();
             $dayLogs = $logsByDate->get($dateKey, collect());
@@ -469,7 +555,7 @@ class DashboardController extends Controller
                 'insiden' => $days->sum('insiden'),
             ],
             'range_label' => $startDate->copy()->locale('id')->translatedFormat('d M')
-                .' – '.$now->copy()->locale('id')->translatedFormat('d M Y'),
+                .' – '.$endDate->copy()->locale('id')->translatedFormat('d M Y'),
             'max_patrol' => max(1, (int) $days->max(fn (array $day) => $day['total'])),
             'max_incident' => max(1, (int) $days->max('insiden')),
         ];
