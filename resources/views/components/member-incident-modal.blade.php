@@ -41,17 +41,23 @@
 
         {{-- Success state --}}
         <div x-show="success" class="flex flex-1 flex-col items-center justify-center p-xl text-center">
-            <div class="mb-lg flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100">
-                <span class="material-symbols-outlined text-[42px] text-emerald-600">check_circle</span>
+            <div class="mb-lg flex h-20 w-20 items-center justify-center rounded-full"
+                 :class="success?.offline ? 'bg-amber-100' : 'bg-emerald-100'">
+                <span class="material-symbols-outlined text-[42px]"
+                      :class="success?.offline ? 'text-amber-600' : 'text-emerald-600'"
+                      x-text="success?.offline ? 'cloud_upload' : 'check_circle'"></span>
             </div>
-            <h4 class="mb-2 text-headline-md font-bold text-emerald-800">Laporan berhasil dikirim</h4>
-            <p class="mb-sm text-body-md text-secondary">
+            <h4 class="mb-2 text-headline-md font-bold"
+                :class="success?.offline ? 'text-amber-800' : 'text-emerald-800'"
+                x-text="success?.offline ? 'Laporan tersimpan di perangkat' : 'Laporan berhasil dikirim'"></h4>
+            <p class="mb-sm text-body-md text-secondary" x-show="!success?.offline">
                 Nomor laporan
                 <span class="font-bold text-on-surface" x-text="success ? success.code : ''"></span>
             </p>
-            <p class="mb-lg max-w-sm text-body-sm text-secondary">
-                Laporan Anda sudah masuk ke Command Center dan akan ditinjau oleh admin.
-            </p>
+            <p class="mb-lg max-w-sm text-body-sm text-secondary"
+               x-text="success?.offline
+                   ? 'Belum terkirim ke server. Laporan akan dikirim otomatis saat perangkat kembali online.'
+                   : 'Laporan Anda sudah masuk ke Command Center dan akan ditinjau oleh admin.'"></p>
             <div class="flex flex-wrap justify-center gap-sm">
                 <button type="button" @click="resetForAnother()"
                         class="inline-flex items-center gap-xs rounded-xl bg-primary px-md py-sm text-body-sm font-bold text-on-primary transition-colors hover:bg-surface-tint">
@@ -326,18 +332,47 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
                 return;
             }
 
+            const capturedAt = window.OfflineQueue?.formatDateTime?.() ?? null;
+            const clientUuid = window.OfflineQueue?.newUuid?.() ?? null;
+
+            if (!navigator.onLine) {
+                this.isSubmitting = true;
+                await this.queueOffline(capturedAt, clientUuid);
+                this.isSubmitting = false;
+                return;
+            }
+
             this.isSubmitting = true;
 
+            const formData = new FormData(this.$refs.form);
+
+            if (capturedAt) {
+                formData.append('captured_at', capturedAt);
+            }
+
+            if (clientUuid) {
+                formData.append('client_uuid', clientUuid);
+            }
+
+            let response;
+
             try {
-                const response = await fetch('{{ route('member.incidents.store') }}', {
+                response = await fetch('{{ route('member.incidents.store') }}', {
                     method: 'POST',
                     headers: {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                     },
-                    body: new FormData(this.$refs.form),
+                    body: formData,
                 });
+            } catch (error) {
+                // Koneksi putus: simpan laporan ke antrean offline.
+                this.isSubmitting = false;
+                await this.queueOffline(capturedAt, clientUuid);
+                return;
+            }
 
+            try {
                 if (response.status === 419) {
                     this.generalError = 'Sesi Anda berakhir. Muat ulang halaman lalu coba lagi.';
                     this.scrollToTop();
@@ -354,16 +389,46 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
                 }
 
                 if (!response.ok || !data.success) {
-                    throw new Error(data.message || 'Laporan gagal dikirim. Silakan coba lagi.');
+                    this.generalError = data.message || 'Laporan gagal dikirim. Silakan coba lagi.';
+                    this.scrollToTop();
+                    return;
                 }
 
                 this.success = data.incident;
                 this.clearPhoto();
-            } catch (error) {
-                this.generalError = error.message || 'Laporan gagal dikirim. Silakan coba lagi.';
-                this.scrollToTop();
             } finally {
                 this.isSubmitting = false;
+            }
+        },
+
+        async queueOffline(capturedAt, clientUuid) {
+            const queue = window.OfflineQueue;
+
+            if (!queue) {
+                this.generalError = 'Penyimpanan offline tidak tersedia di perangkat ini.';
+                this.scrollToTop();
+                return;
+            }
+
+            const photo = this.$refs.photoInput?.files?.[0] ?? null;
+
+            try {
+                await queue.enqueueIncident({
+                    clientUuid,
+                    title: this.form.title,
+                    category: this.form.category,
+                    priority: this.form.priority,
+                    areaId: this.form.area_id,
+                    description: this.form.description,
+                    photo,
+                    capturedAt,
+                });
+
+                this.success = { code: null, offline: true };
+                this.clearPhoto();
+            } catch (error) {
+                this.generalError = 'Gagal menyimpan laporan ke perangkat. Coba lagi.';
+                this.scrollToTop();
             }
         },
 

@@ -7,6 +7,7 @@ use App\Models\Area;
 use App\Models\Incident;
 use App\Models\IncidentStatusHistory;
 use App\Support\PhotoWatermark;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,21 @@ class MemberIncidentController extends Controller
     public function store(StoreIncidentRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        $capturedAt = $request->filled('captured_at')
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $request->input('captured_at'), config('app.timezone'))
+            : now();
+        $clientUuid = $request->input('client_uuid');
+
+        // Idempotensi retry offline: UUID yang sama tidak membuat laporan ganda.
+        if ($clientUuid && ($existing = Incident::where('client_uuid', $clientUuid)->first())) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Laporan insiden sudah tersinkron sebelumnya.',
+                'incident' => $this->incidentPayload($existing),
+            ], 201);
+        }
+
         $photoPath = $request->file('photo')->store('incident-photos', 'local');
 
         $areaName = Area::whereKey($validated['area_id'])->value('area_name') ?? 'Laporan Insiden';
@@ -27,12 +43,13 @@ class MemberIncidentController extends Controller
         PhotoWatermark::apply(
             Storage::disk('local')->path($photoPath),
             $areaName,
-            now()
+            $capturedAt
         );
 
         try {
-            $incident = DB::transaction(function () use ($request, $validated, $photoPath) {
+            $incident = DB::transaction(function () use ($request, $validated, $photoPath, $capturedAt, $clientUuid) {
                 $incident = Incident::create([
+                    'client_uuid' => $clientUuid,
                     'user_id' => $request->user()->id,
                     'area_id' => $validated['area_id'],
                     'title' => $validated['title'],
@@ -44,7 +61,8 @@ class MemberIncidentController extends Controller
                     'priority' => $validated['priority'],
                     'status' => 'new',
                     'sync_status' => 'synced',
-                    'reported_at' => now(),
+                    'reported_at' => $capturedAt,
+                    'synced_at' => now(),
                 ]);
 
                 IncidentStatusHistory::create([
@@ -66,11 +84,19 @@ class MemberIncidentController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Laporan insiden berhasil dikirim.',
-            'incident' => [
-                'id' => $incident->id,
-                'code' => '#INC-'.str_pad((string) $incident->id, 3, '0', STR_PAD_LEFT),
-                'title' => $incident->title,
-            ],
+            'incident' => $this->incidentPayload($incident),
         ], 201);
+    }
+
+    /**
+     * Bentuk data insiden untuk respons API.
+     */
+    private function incidentPayload(Incident $incident): array
+    {
+        return [
+            'id' => $incident->id,
+            'code' => '#INC-'.str_pad((string) $incident->id, 3, '0', STR_PAD_LEFT),
+            'title' => $incident->title,
+        ];
     }
 }

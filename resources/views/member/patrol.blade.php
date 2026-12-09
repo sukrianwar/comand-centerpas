@@ -14,6 +14,13 @@
 {{-- Alpine.js state management untuk seluruh alur patroli --}}
 <div x-data="patrolScan()">
 
+    {{-- Banner mode offline --}}
+    <div x-show="!isOnline" x-cloak
+         class="mb-lg flex items-center gap-sm rounded-2xl border border-amber-200 bg-amber-50 px-md py-sm text-body-sm font-semibold text-amber-800">
+        <span class="material-symbols-outlined text-[20px]">wifi_off</span>
+        Mode offline: jadwal memakai cache perangkat. Scan &amp; foto disimpan lokal lalu dikirim saat kembali online.
+    </div>
+
     {{-- ── STEP 0: Pilih Jadwal (daftar semua jadwal aktif) ─────────────── --}}
     <template x-if="currentSchedule === null">
         <div>
@@ -376,21 +383,7 @@
 {{-- ══ JavaScript — Pilih Jadwal & Pencatatan Checkpoint ══════════════════ --}}
 @if($activeSchedules->isNotEmpty())
 @php
-    $schedulesData = $activeSchedules->map(function ($schedule) {
-        return [
-            'id'          => $schedule->id,
-            'name'        => $schedule->schedule_name,
-            'area_name'   => $schedule->area_names,
-            'patrol_type' => $schedule->isPerimeter() ? 'perimeter' : 'indoor',
-            'start_time'  => \Carbon\Carbon::parse($schedule->start_time)->format('H:i'),
-            'end_time'    => \Carbon\Carbon::parse($schedule->end_time)->format('H:i'),
-            'checkpoints' => $schedule->checkpoints->map(fn ($cp) => [
-                'id'      => $cp->id,
-                'name'    => $cp->checkpoint_name,
-            ])->values()->all(),
-            'scanned_ids' => $schedule->scannedCheckpointIds,
-        ];
-    })->values();
+    $schedulesData = \App\Support\MemberPatrolSnapshot::toJsonPayload($activeSchedules);
 @endphp
 <script>
 document.addEventListener('alpine:init', () => {
@@ -402,6 +395,7 @@ document.addEventListener('alpine:init', () => {
         errorMessage: '',
         isSubmitting: false,
         isSessionExpired: false,
+        isOnline: navigator.onLine,
 
         // ── Scanner QR Code perimeter ─────────────────────────────────────
         scannerOpen: false,
@@ -409,12 +403,15 @@ document.addEventListener('alpine:init', () => {
         scannerError: '',
         scannerLoading: false,
         html5QrScanner: null,
+        offlineQrSecret: null,
 
         // ── Data pencatatan saat ini ───────────────────────────────────────
         scannedIds: [],
         matchedCheckpointId: null,
         matchedCheckpointName: '',
         matchedBarcode: '',
+        capturedAt: null,
+        pendingClientUuid: null,
         MIN_PHOTOS: 3,
         MAX_PHOTOS: 5,
         photos: [],
@@ -430,6 +427,37 @@ document.addEventListener('alpine:init', () => {
         get isComplete() { return this.totalCheckpoints > 0 && this.scannedIds.length >= this.totalCheckpoints; },
         get isPerimeter() { return this.currentSchedule?.patrol_type === 'perimeter'; },
 
+        async init() {
+            window.addEventListener('online', () => { this.isOnline = true; });
+            window.addEventListener('offline', () => { this.isOnline = false; });
+
+            const queue = window.OfflineQueue;
+
+            if (! queue) {
+                return;
+            }
+
+            try {
+                if (this.isOnline) {
+                    await queue.refreshBootstrap();
+                }
+
+                const snapshot = await queue.loadBootstrap();
+
+                if (! snapshot) {
+                    return;
+                }
+
+                this.offlineQrSecret = snapshot.qr_secret ?? null;
+
+                if (! this.isOnline && Array.isArray(snapshot.schedules)) {
+                    this.schedules = snapshot.schedules;
+                }
+            } catch (error) {
+                // Abaikan kegagalan cache; halaman tetap memakai data server.
+            }
+        },
+
         // ═══ STEP PICK: Petugas memilih jadwal aktif ══════════════════════
         selectSchedule(id) {
             const s = this.schedules.find(x => x.id === id);
@@ -442,6 +470,8 @@ document.addEventListener('alpine:init', () => {
             this.scannerError = '';
             this.scannerInput = '';
             this.matchedBarcode = '';
+            this.capturedAt = null;
+            this.pendingClientUuid = null;
         },
 
         changeSchedule() {
@@ -453,6 +483,8 @@ document.addEventListener('alpine:init', () => {
             this.scannerError = '';
             this.scannerInput = '';
             this.matchedBarcode = '';
+            this.capturedAt = null;
+            this.pendingClientUuid = null;
             this.resetPhotos();
         },
 
@@ -467,6 +499,7 @@ document.addEventListener('alpine:init', () => {
             this.matchedCheckpointId = cp.id;
             this.matchedCheckpointName = cp.name;
             this.matchedBarcode = '';
+            this.markCaptureTime();
 
             // Langsung ke langkah foto
             this.resetPhotos();
@@ -533,6 +566,14 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
+            if (! navigator.onLine) {
+                this.scannerLoading = true;
+                await this.resolveBarcodeOffline(barcode);
+                this.scannerLoading = false;
+
+                return;
+            }
+
             this.scannerLoading = true;
             this.scannerError = '';
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -562,15 +603,82 @@ document.addEventListener('alpine:init', () => {
                 this.matchedCheckpointId = data.checkpoint.id;
                 this.matchedCheckpointName = data.checkpoint.name;
                 this.matchedBarcode = barcode;
+                this.markCaptureTime();
                 this.scannerInput = '';
                 this.scannerError = '';
                 this.resetPhotos();
                 this.step = 'photo';
             } catch (error) {
-                this.scannerError = 'Gagal memvalidasi QR Code. Periksa koneksi internet Anda.';
+                // Koneksi putus: coba validasi tanda tangan QR secara offline.
+                const handled = await this.resolveBarcodeOffline(barcode);
+
+                if (! handled) {
+                    this.scannerError = this.scannerError
+                        || 'Gagal memvalidasi QR Code. Periksa koneksi internet Anda.';
+                }
             } finally {
                 this.scannerLoading = false;
             }
+        },
+
+        async resolveBarcodeOffline(value) {
+            const fallbackError = 'QR Code tidak dapat divalidasi offline. '
+                + 'Gunakan label QR bertanda tangan atau scan saat online.';
+
+            if (! window.OfflineQueue || ! this.offlineQrSecret) {
+                this.scannerError = fallbackError;
+
+                return false;
+            }
+
+            const parts = String(value || '').trim().split('.');
+
+            if (parts.length !== 4 || parts[0] !== 'PRM1' || ! /^\d+$/.test(parts[1])) {
+                this.scannerError = fallbackError;
+
+                return false;
+            }
+
+            const [prefix, checkpointId, barcodeValue, signature] = parts;
+
+            try {
+                const expected = await window.OfflineQueue.hmacSha256Base64Url(
+                    `${prefix}.${checkpointId}.${barcodeValue}`,
+                    this.offlineQrSecret
+                );
+
+                if (expected !== signature) {
+                    this.scannerError = 'QR Code tidak valid (tanda tangan tidak cocok).';
+
+                    return false;
+                }
+            } catch (error) {
+                this.scannerError = fallbackError;
+
+                return false;
+            }
+
+            const checkpoint = this.currentSchedule?.checkpoints?.find(
+                (cp) => Number(cp.id) === Number(checkpointId)
+            );
+
+            if (! checkpoint) {
+                this.scannerError = 'QR Code bukan bagian dari rute jadwal ini.';
+
+                return false;
+            }
+
+            await this.stopCameraScan();
+            this.matchedCheckpointId = checkpoint.id;
+            this.matchedCheckpointName = checkpoint.name;
+            this.matchedBarcode = String(value).trim();
+            this.markCaptureTime();
+            this.scannerInput = '';
+            this.scannerError = '';
+            this.resetPhotos();
+            this.step = 'photo';
+
+            return true;
         },
 
         async startCameraScan() {
@@ -634,6 +742,17 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
+            this.pendingClientUuid = this.pendingClientUuid || this.makeClientUuid();
+            this.capturedAt = this.capturedAt || this.localDateTime();
+
+            if (!navigator.onLine) {
+                this.isSubmitting = true;
+                await this.queueOfflineScan();
+                this.isSubmitting = false;
+
+                return;
+            }
+
             this.isSubmitting = true;
             this.errorMessage = '';
             this.isSessionExpired = false;
@@ -645,6 +764,14 @@ document.addEventListener('alpine:init', () => {
                 formData.append('barcode', this.matchedBarcode);
             } else {
                 formData.append('checkpoint_id', this.matchedCheckpointId);
+            }
+
+            if (this.capturedAt) {
+                formData.append('captured_at', this.capturedAt);
+            }
+
+            if (this.pendingClientUuid) {
+                formData.append('client_uuid', this.pendingClientUuid);
             }
 
             this.photos.forEach((photo) => formData.append('photos[]', photo));
@@ -702,9 +829,57 @@ document.addEventListener('alpine:init', () => {
                 this.step = 'success';
 
             } catch (err) {
-                this.errorMessage = 'Gagal menghubungi server. Periksa koneksi internet Anda.';
+                // Koneksi putus saat mengirim: simpan ke antrean offline dengan
+                // UUID yang sama agar retry berikutnya tidak membuat data ganda.
+                this.isSubmitting = false;
+                await this.queueOfflineScan();
+                return;
             } finally {
                 this.isSubmitting = false;
+            }
+        },
+
+        // ═══ OFFLINE: metadata & antrean sinkronisasi ════════════════════
+        makeClientUuid() {
+            return window.OfflineQueue?.newUuid?.() ?? null;
+        },
+
+        localDateTime() {
+            return window.OfflineQueue?.formatDateTime?.() ?? null;
+        },
+
+        markCaptureTime() {
+            this.capturedAt = this.localDateTime();
+            this.pendingClientUuid = this.makeClientUuid();
+        },
+
+        async queueOfflineScan() {
+            const queue = window.OfflineQueue;
+
+            if (!queue) {
+                this.errorMessage = 'Penyimpanan offline tidak tersedia di perangkat ini.';
+                return;
+            }
+
+            try {
+                await queue.enqueueScan({
+                    clientUuid: this.pendingClientUuid,
+                    scheduleId: this.currentSchedule.id,
+                    checkpointId: this.isPerimeter ? null : this.matchedCheckpointId,
+                    barcode: this.isPerimeter ? this.matchedBarcode : null,
+                    checkpointName: this.matchedCheckpointName,
+                    areaName: this.currentSchedule.area_name,
+                    photos: this.photos,
+                    capturedAt: this.capturedAt,
+                });
+
+                this.scannedIds = [...new Set([...this.scannedIds, this.matchedCheckpointId])];
+                this.currentSchedule.scanned_ids = this.scannedIds;
+                this.resultMessage = 'Tersimpan di perangkat. Data akan dikirim otomatis saat kembali online.';
+                this.errorMessage = '';
+                this.step = 'success';
+            } catch (error) {
+                this.errorMessage = 'Gagal menyimpan data ke perangkat. Coba lagi.';
             }
         },
 
@@ -718,6 +893,8 @@ document.addEventListener('alpine:init', () => {
             this.matchedCheckpointId = null;
             this.matchedCheckpointName = '';
             this.matchedBarcode = '';
+            this.capturedAt = null;
+            this.pendingClientUuid = null;
             this.resetPhotos();
             this.resultMessage = '';
         },

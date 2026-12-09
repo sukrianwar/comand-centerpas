@@ -13,10 +13,13 @@ class PatrolLog extends Model
     protected $table = 'patrol_logs';
 
     protected $fillable = [
+        'client_uuid',
         'patrol_schedule_id',
         'checkpoint_id',
         'user_id',
         'scanned_at',
+        'synced_at',
+        'is_late_sync',
         'operational_date',
         'photo_path',
         'status',
@@ -25,6 +28,8 @@ class PatrolLog extends Model
 
     protected $casts = [
         'scanned_at' => 'datetime',
+        'synced_at' => 'datetime',
+        'is_late_sync' => 'boolean',
         'operational_date' => 'date',
     ];
 

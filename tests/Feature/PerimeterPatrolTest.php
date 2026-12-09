@@ -6,9 +6,11 @@ use App\Models\PatrolLog;
 use App\Models\PatrolSchedule;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\CheckpointQrPayload;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 function perimeterUser(string $roleName): User
 {
@@ -189,4 +191,68 @@ test('member patrol page does not expose perimeter QR code values', function () 
         ->assertOk()
         ->assertSee('Perimeter • QR Code', false)
         ->assertDontSee($checkpoints[0]->barcode);
+});
+
+test('QR bertanda tangan dapat divalidasi online dan dipakai untuk scan', function () {
+    $guard = perimeterUser('Security Guard');
+    $area = perimeterArea();
+    [$schedule, $checkpoints] = perimeterSchedule($area, ['PRM-SIGNED-001']);
+
+    $payload = CheckpointQrPayload::make($checkpoints[0]);
+
+    $this->actingAs($guard)
+        ->postJson(route('member.patrol.resolve-barcode'), [
+            'patrol_schedule_id' => $schedule->id,
+            'barcode' => $payload,
+        ])
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('checkpoint.id', $checkpoints[0]->id);
+
+    $this->actingAs($guard)
+        ->post(route('member.patrol.sync'), [
+            'patrol_schedule_id' => $schedule->id,
+            'barcode' => $payload,
+            'captured_at' => '2026-11-19 12:00:00',
+            'client_uuid' => (string) Str::uuid(),
+            'photos' => perimeterPhotos(),
+        ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    expect(PatrolLog::count())->toBe(1);
+});
+
+test('QR bertanda tangan yang dimanipulasi ditolak', function () {
+    $guard = perimeterUser('Security Guard');
+    $area = perimeterArea();
+    [$schedule, $checkpoints] = perimeterSchedule($area, ['PRM-SIGNED-002']);
+
+    $payload = CheckpointQrPayload::make($checkpoints[0]);
+    $tampered = substr($payload, 0, -1).($payload[strlen($payload) - 1] === 'A' ? 'B' : 'A');
+
+    $this->actingAs($guard)
+        ->postJson(route('member.patrol.resolve-barcode'), [
+            'patrol_schedule_id' => $schedule->id,
+            'barcode' => $tampered,
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('success', false);
+});
+
+test('label QR memakai payload bertanda tangan dan bootstrap tidak membocorkan barcode', function () {
+    $admin = perimeterUser('Admin');
+    $guard = perimeterUser('Security Guard');
+    $area = perimeterArea();
+    [, $checkpoints] = perimeterSchedule($area, ['PRM-SIGNED-003']);
+
+    $this->actingAs($admin)
+        ->get(route('areas.checkpoints.labels', $area))
+        ->assertOk()
+        ->assertSee(CheckpointQrPayload::make($checkpoints[0]), false);
+
+    $response = $this->actingAs($guard)->getJson(route('member.offline.bootstrap'))->assertOk();
+
+    expect($response->json('qr_secret'))->toBe(CheckpointQrPayload::secretForClient())
+        ->and($response->getContent())->not->toContain($checkpoints[0]->barcode);
 });

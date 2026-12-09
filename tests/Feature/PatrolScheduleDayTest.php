@@ -198,7 +198,7 @@ test('member cannot scan a schedule on an unselected day', function () {
         'checkpoint_id' => $checkpoint->id,
         'photos' => scheduleDayPhotos(),
     ])->assertStatus(422)
-        ->assertJsonPath('message', 'Jadwal patroli ini tidak dijadwalkan pada hari ini.');
+        ->assertJsonPath('message', 'Jadwal patroli ini tidak dijadwalkan pada tanggal scan.');
 });
 
 test('dashboard and report only include schedules for the selected day', function () {

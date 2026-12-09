@@ -28,6 +28,10 @@ class StoreIncidentRequest extends FormRequest
             'photo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+
+            // Metadata sinkronisasi offline
+            'captured_at' => ['nullable', 'date_format:Y-m-d H:i:s'],
+            'client_uuid' => ['nullable', 'uuid'],
         ];
     }
 
@@ -54,6 +58,8 @@ class StoreIncidentRequest extends FormRequest
             'longitude.numeric' => 'Koordinat bujur tidak valid.',
             'longitude.between' => 'Koordinat bujur tidak valid.',
             'longitude.required_with' => 'Koordinat lintang dan bujur harus diisi bersamaan.',
+            'captured_at.date_format' => 'Waktu capture tidak valid.',
+            'client_uuid.uuid' => 'ID sinkronisasi tidak valid.',
         ];
     }
 }

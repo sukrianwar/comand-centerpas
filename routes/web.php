@@ -8,6 +8,7 @@ use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\MemberDashboardController;
 use App\Http\Controllers\MemberIncidentController;
+use App\Http\Controllers\MemberOfflineController;
 use App\Http\Controllers\PatrolHistoryController;
 use App\Http\Controllers\PatrolLogController;
 use App\Http\Controllers\PatrolScheduleController;
@@ -81,6 +82,10 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
     Route::get('/member/patrol', [PatrolLogController::class, 'patrol'])
         ->name('member.patrol');
 
+    // Snapshot jadwal untuk cache offline PWA member
+    Route::get('/member/offline/bootstrap', [MemberOfflineController::class, 'bootstrap'])
+        ->name('member.offline.bootstrap');
+
     // Endpoint scan checkpoint — dipanggil via AJAX/fetch dari frontend
     Route::post('/member/patrol/resolve-barcode', [PatrolLogController::class, 'resolveBarcode'])
         ->middleware('throttle:30,1')
@@ -90,10 +95,20 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
         ->middleware('throttle:20,1')
         ->name('member.patrol.scan');
 
+    // Endpoint khusus sinkronisasi antrean offline (limit lebih longgar,
+    // dipanggil berurutan per item oleh perangkat).
+    Route::post('/member/patrol/sync', [PatrolLogController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('member.patrol.sync');
+
     // Laporan insiden/temuan dari portal member
     Route::post('/member/incidents', [MemberIncidentController::class, 'store'])
         ->middleware('throttle:5,1')
         ->name('member.incidents.store');
+
+    Route::post('/member/incidents/sync', [MemberIncidentController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('member.incidents.sync');
 
     // ── Riwayat scan ────────────────────────────────────────────────────────
     Route::get('/member/riwayat', [PatrolLogController::class, 'index'])

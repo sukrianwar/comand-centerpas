@@ -20,6 +20,7 @@
         </p>
         <h2 class="text-headline-lg font-bold text-on-surface">Label QR Code Perimeter</h2>
         <p class="text-body-sm text-secondary">{{ $area->area_name }} &bull; {{ $checkpoints->count() }} checkpoint</p>
+        <p class="mt-xs text-label-md text-amber-700">QR ditandatangani server (mendukung validasi offline). Cetak ulang label lama setelah pembaruan.</p>
     </div>
     <div class="flex items-center gap-sm">
         <a href="{{ route('areas.show', $area) }}"
@@ -48,7 +49,7 @@
                 </div>
                 <p class="mb-md text-title-md font-bold text-on-surface">{{ $checkpoint->checkpoint_name }}</p>
                 <div class="flex justify-center">
-                    <canvas class="qr-code" width="180" height="180" data-value="{{ $checkpoint->barcode }}"></canvas>
+                    <canvas class="qr-code" width="180" height="180" data-value="{{ \App\Support\CheckpointQrPayload::make($checkpoint) }}"></canvas>
                 </div>
                 <p class="mt-sm text-center font-mono text-xs text-secondary">{{ $checkpoint->barcode }}</p>
             </div>

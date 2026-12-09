@@ -38,6 +38,10 @@ class StorePatrolLogRequest extends FormRequest
 
             // Catatan opsional
             'notes' => ['nullable', 'string', 'max:500'],
+
+            // Metadata sinkronisasi offline
+            'captured_at' => ['nullable', 'date_format:Y-m-d H:i:s'],
+            'client_uuid' => ['nullable', 'uuid'],
         ];
     }
 
@@ -58,6 +62,8 @@ class StorePatrolLogRequest extends FormRequest
             'photos.*.image' => 'File harus berupa gambar.',
             'photos.*.mimes' => 'Format foto harus JPEG atau PNG.',
             'photos.*.max' => 'Ukuran foto maksimal 5 MB.',
+            'captured_at.date_format' => 'Waktu capture tidak valid.',
+            'client_uuid.uuid' => 'ID sinkronisasi tidak valid.',
         ];
     }
 }

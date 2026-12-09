@@ -7,6 +7,8 @@ use App\Models\Area;
 use App\Models\Checkpoint;
 use App\Models\PatrolLog;
 use App\Models\PatrolSchedule;
+use App\Support\CheckpointQrPayload;
+use App\Support\MemberPatrolSnapshot;
 use App\Support\PatrolCheckpointStatus;
 use App\Support\PatrolOccurrence;
 use App\Support\PhotoWatermark;
@@ -26,51 +28,7 @@ class PatrolLogController extends Controller
 
     public function patrol(): View
     {
-        // Jadwal patroli bersifat global (berlaku setiap hari, tanpa petugas
-        // dan tanggal tertentu). Ambil semua jadwal yang sedang aktif.
-        $activeSchedules = PatrolSchedule::with(['checkpoints' => function ($q) {
-            $q->orderByPivot('sequence_number', 'asc');
-        }, 'area', 'areas'])
-            ->activeNow()
-            ->orderBy('start_time')
-            ->get();
-
-        // Progress scan per jadwal bersifat GLOBAL dan mengikuti window
-        // occurrence masing-masing jadwal (shift malam tetap satu window).
-        $now = now();
-        $windows = $activeSchedules->mapWithKeys(fn (PatrolSchedule $schedule) => [
-            $schedule->id => PatrolOccurrence::window($schedule, $now),
-        ]);
-
-        $scannedPerSchedule = $activeSchedules->isEmpty()
-            ? collect()
-            : PatrolLog::whereIn('patrol_schedule_id', $activeSchedules->pluck('id'))
-                ->whereBetween('scanned_at', [
-                    $windows->map(fn (array $window) => $window[0])->min(),
-                    $windows->map(fn (array $window) => $window[1])->max(),
-                ])
-                ->get(['patrol_schedule_id', 'checkpoint_id', 'scanned_at'])
-                ->groupBy('patrol_schedule_id');
-
-        $activeSchedules->each(function ($schedule) use ($scannedPerSchedule, $windows) {
-            [$start, $end] = $windows->get($schedule->id);
-
-            $schedule->scannedCheckpointIds = $scannedPerSchedule
-                ->get($schedule->id, collect())
-                ->filter(fn (PatrolLog $log) => $log->scanned_at->betweenIncluded($start, $end))
-                ->pluck('checkpoint_id')
-                ->unique()
-                ->values()
-                ->all();
-        });
-
-        // Semua jadwal hari ini (aktif + mendatang) agar petugas selalu
-        // melihat jadwal yang sudah diinput admin, meski belum masuk jamnya.
-        $todaySchedules = PatrolSchedule::with(['area', 'areas'])
-            ->whereIn('status', ['scheduled', 'ongoing'])
-            ->runsOn(now())
-            ->orderBy('start_time')
-            ->get();
+        [$activeSchedules, $todaySchedules] = MemberPatrolSnapshot::forNow();
 
         $activeScheduleIds = $activeSchedules->pluck('id')->all();
 
@@ -118,10 +76,22 @@ class PatrolLogController extends Controller
             ], 422);
         }
 
-        $barcode = strtoupper(trim($validated['barcode']));
-        $checkpoint = $schedule->checkpoints->first(
-            fn (Checkpoint $item) => $item->status === 'active' && $item->barcode === $barcode
-        );
+        $parsed = CheckpointQrPayload::parse($validated['barcode']);
+
+        if (! $parsed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'QR Code tidak valid atau tanda tangannya tidak cocok.',
+            ], 422);
+        }
+
+        $checkpoint = $schedule->checkpoints->first(function (Checkpoint $item) use ($parsed) {
+            if ($item->status !== 'active' || $item->barcode !== $parsed['barcode']) {
+                return false;
+            }
+
+            return $parsed['checkpoint_id'] === null || (int) $item->id === $parsed['checkpoint_id'];
+        });
 
         if (! $checkpoint) {
             return response()->json([
@@ -162,12 +132,29 @@ class PatrolLogController extends Controller
         // 1. Ambil jadwal dan tentukan checkpoint berdasarkan mode area.
         $schedule = PatrolSchedule::with(['checkpoints', 'area', 'areas', 'days'])
             ->findOrFail($request->patrol_schedule_id);
+
+        $capturedAt = $request->filled('captured_at')
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $request->input('captured_at'), config('app.timezone'))
+            : Carbon::now();
+        $clientUuid = $request->input('client_uuid');
         $now = Carbon::now();
 
-        if (! $schedule->appliesOnDate($now)) {
+        // Idempotensi: retry kiriman offline dengan UUID yang sama tidak boleh
+        // membuat log ganda.
+        if ($clientUuid) {
+            $existing = PatrolLog::where('client_uuid', $clientUuid)->first();
+
+            if ($existing) {
+                $existing->loadMissing('photos');
+
+                return $this->scanSuccessResponse($existing, $schedule);
+            }
+        }
+
+        if (! $schedule->appliesOnDate($capturedAt)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Jadwal patroli ini tidak dijadwalkan pada hari ini.',
+                'message' => 'Jadwal patroli ini tidak dijadwalkan pada tanggal scan.',
             ], 422);
         }
 
@@ -181,10 +168,22 @@ class PatrolLogController extends Controller
                 ], 422);
             }
 
-            $barcode = strtoupper(trim((string) $request->input('barcode')));
-            $checkpoint = $schedule->checkpoints->first(
-                fn (Checkpoint $item) => $item->status === 'active' && $item->barcode === $barcode
-            );
+            $parsed = CheckpointQrPayload::parse((string) $request->input('barcode'));
+
+            if (! $parsed) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'QR Code tidak valid atau tanda tangannya tidak cocok.',
+                ], 422);
+            }
+
+            $checkpoint = $schedule->checkpoints->first(function (Checkpoint $item) use ($parsed) {
+                if ($item->status !== 'active' || $item->barcode !== $parsed['barcode']) {
+                    return false;
+                }
+
+                return $parsed['checkpoint_id'] === null || (int) $item->id === $parsed['checkpoint_id'];
+            });
 
             if (! $checkpoint) {
                 return response()->json([
@@ -203,17 +202,18 @@ class PatrolLogController extends Controller
             $checkpoint = Checkpoint::findOrFail($request->checkpoint_id);
         }
 
-        // 2. Pastikan jadwal masih dalam periode aktif.
-        [$startTime, $endTime] = PatrolOccurrence::window($schedule, $now);
+        // 2. Pastikan jadwal masih dalam periode aktif pada waktu capture.
+        [$startTime, $endTime] = PatrolOccurrence::window($schedule, $capturedAt);
 
-        // Status 'ongoing' selalu aktif; status 'scheduled' harus masih
-        // berada di dalam window occurrence-nya.
-        $inWindow = $now->betweenIncluded($startTime, $endTime);
+        // Toleransi 5 menit untuk selisih jam perangkat petugas.
+        $windowStart = $startTime->copy()->subMinutes(5);
+        $windowEnd = $endTime->copy()->addMinutes(5);
+        $inWindow = $capturedAt->betweenIncluded($windowStart, $windowEnd);
 
         if (! in_array($schedule->status, ['scheduled', 'ongoing']) || ($schedule->status === 'scheduled' && ! $inWindow)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Jadwal patroli ini sedang tidak aktif (di luar jam atau sudah berakhir).',
+                'message' => 'Scan berada di luar jam jadwal patroli (waktu perangkat: '.$capturedAt->format('H:i').').',
             ], 422);
         }
 
@@ -227,11 +227,10 @@ class PatrolLogController extends Controller
         }
 
         // 4. Cek apakah checkpoint ini SUDAH pernah discan oleh petugas mana pun
-        //    pada occurrence jadwal yang sama. Status checkpoint bersifat global
-        //    (shared antar akun), jadi petugas lain tidak perlu scan ulang.
+        //    pada occurrence jadwal yang sama.
         $alreadyScanned = PatrolLog::where('patrol_schedule_id', $schedule->id)
             ->where('checkpoint_id', $checkpoint->id)
-            ->whereBetween('scanned_at', [$startTime, $endTime])
+            ->whereBetween('scanned_at', [$windowStart, $windowEnd])
             ->exists();
         if ($alreadyScanned) {
             return response()->json([
@@ -240,20 +239,23 @@ class PatrolLogController extends Controller
             ], 422);
         }
 
+        $isLateSync = $now->greaterThan($windowEnd);
+
         // 5. Simpan seluruh foto bukti (3–5 foto) ke storage/app/public/patrol-photos/
         $storedPaths = [];
 
         try {
-            $log = DB::transaction(function () use ($request, $schedule, $checkpoint, $user, $now, &$storedPaths) {
+            $log = DB::transaction(function () use ($request, $schedule, $checkpoint, $user, $capturedAt, $now, $clientUuid, $isLateSync, &$storedPaths) {
                 $location = trim(($checkpoint->area?->area_name ?? $schedule->area_names).' • '.$checkpoint->checkpoint_name);
 
                 foreach ($request->file('photos') as $photo) {
                     $path = $photo->store('patrol-photos', 'local');
 
+                    // Watermark memakai waktu capture perangkat, bukan waktu sync.
                     PhotoWatermark::apply(
                         Storage::disk('local')->path($path),
                         $location,
-                        $now
+                        $capturedAt
                     );
 
                     $storedPaths[] = $path;
@@ -261,10 +263,13 @@ class PatrolLogController extends Controller
 
                 // 6. Semua pencatatan yang lolos validasi window selalu selesai.
                 $log = PatrolLog::create([
+                    'client_uuid' => $clientUuid,
                     'patrol_schedule_id' => $schedule->id,
                     'checkpoint_id' => $checkpoint->id,
                     'user_id' => $user->id,
-                    'scanned_at' => $now,
+                    'scanned_at' => $capturedAt,
+                    'synced_at' => $now,
+                    'is_late_sync' => $isLateSync,
                     // Kolom legacy diisi foto pertama untuk kompatibilitas data lama.
                     'photo_path' => $storedPaths[0],
                     'status' => 'on_time',
@@ -286,17 +291,25 @@ class PatrolLogController extends Controller
             throw $exception;
         }
 
-        $status = $log->status;
+        return $this->scanSuccessResponse($log, $schedule);
+    }
 
-        // 8. Hitung progress terkini pada occurrence ini (global, petugas mana pun)
+    /**
+     * Bentuk respons sukses scan (dipakai juga untuk retry idempotent).
+     */
+    private function scanSuccessResponse(PatrolLog $log, PatrolSchedule $schedule): JsonResponse
+    {
+        [$startTime, $endTime] = PatrolOccurrence::window($schedule, $log->scanned_at);
+
+        $checkpointIds = $schedule->checkpoints()->pluck('checkpoints.id')->all();
         $totalCheckpoints = count($checkpointIds);
+
         $scannedLogs = PatrolLog::where('patrol_schedule_id', $schedule->id)
             ->whereBetween('scanned_at', [$startTime, $endTime])
             ->pluck('checkpoint_id')
             ->unique()
             ->values();
         $scannedCount = $scannedLogs->count();
-        $scannedIds = $scannedLogs->toArray();
         $isComplete = $scannedCount >= $totalCheckpoints;
 
         return response()->json([
@@ -304,11 +317,12 @@ class PatrolLogController extends Controller
             'message' => $isComplete
                 ? 'Patroli selesai! Semua checkpoint sudah dicatat.'
                 : "Checkpoint berhasil dicatat! ({$scannedCount}/{$totalCheckpoints})",
-            'status' => $status,
+            'status' => $log->status,
             'scanned_count' => $scannedCount,
             'total_checkpoints' => $totalCheckpoints,
-            'scanned_ids' => $scannedIds,
+            'scanned_ids' => $scannedLogs->toArray(),
             'is_complete' => $isComplete,
+            'late_sync' => (bool) $log->is_late_sync,
             'photo_urls' => $log->photos()
                 ->orderBy('id')
                 ->get()

@@ -5,7 +5,14 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#1a1a2e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
+    @if(! file_exists(public_path('hot')))
+    <link rel="manifest" href="{{ asset('build/manifest.webmanifest') }}">
+    @endif
     <title>{{ config('app.name', 'Sentinel Guard Systems') }} — Member Area</title>
+    <script>window.__MEMBER_USER_ID__ = {{ auth()->id() ?? 'null' }};</script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         [x-cloak] { display: none !important; }
@@ -145,7 +152,7 @@
 
             <!-- Sidebar Footer (Logout) -->
             <div class="p-md border-t border-outline-variant">
-                <form method="POST" action="{{ route('logout') }}">
+                <form id="logoutForm" method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="w-full flex items-center gap-md px-md py-sm rounded-xl text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors font-medium">
                         <span class="material-symbols-outlined text-[26px]">logout</span>
@@ -220,6 +227,19 @@
                     </div>
                     @endif
 
+                    {{-- ── Antrean sinkronisasi offline ───────────────────────────────────── --}}
+                    <div id="offlineQueueBanner" class="hidden mb-md rounded-xl border border-amber-200 bg-amber-50 px-md py-sm text-amber-900 shadow-sm">
+                        <div class="flex flex-wrap items-center gap-sm">
+                            <span class="material-symbols-outlined text-amber-600 text-[20px] flex-shrink-0">cloud_upload</span>
+                            <span id="offlineQueueText" class="flex-1 text-body-sm font-semibold">Ada data menunggu sinkronisasi.</span>
+                            <button type="button" id="offlineQueueSyncBtn"
+                                    class="rounded-lg bg-amber-600 px-sm py-1 text-label-md font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60">
+                                Sync sekarang
+                            </button>
+                        </div>
+                        <p id="offlineQueueError" class="mt-xs hidden text-[11px] font-semibold text-red-700"></p>
+                    </div>
+
     {{ $slot }}
 </div>
             </main>
@@ -238,6 +258,147 @@
     </button>
 
     <x-member-incident-modal :areas="$reportAreas ?? []" :suggested-area-id="$suggestedAreaId ?? null" />
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // ── Indikator Online/Offline ──────────────────────────────────────
+        const statusEl = document.getElementById('connStatus');
+
+        if (statusEl) {
+            const dot = statusEl.querySelector('span');
+            const label = statusEl.querySelectorAll('span')[1];
+            const onlineClasses = ['bg-emerald-50', 'text-emerald-700', 'border-emerald-200'];
+            const offlineClasses = ['bg-amber-50', 'text-amber-700', 'border-amber-200'];
+
+            const updateStatus = () => {
+                const online = navigator.onLine;
+
+                statusEl.classList.remove(...onlineClasses, ...offlineClasses);
+                statusEl.classList.add(...(online ? onlineClasses : offlineClasses));
+
+                if (dot) {
+                    dot.classList.toggle('bg-emerald-500', online);
+                    dot.classList.toggle('bg-amber-500', !online);
+                    dot.classList.toggle('animate-pulse', online);
+                }
+
+                if (label) {
+                    label.textContent = online ? 'Online' : 'Offline';
+                }
+
+                statusEl.title = online ? 'Terhubung ke server' : 'Tidak ada koneksi ke server';
+            };
+
+            window.addEventListener('online', updateStatus);
+            window.addEventListener('offline', updateStatus);
+            updateStatus();
+        }
+
+        // ── Antrean sinkronisasi offline ─────────────────────────────────
+        const queue = window.OfflineQueue;
+        const banner = document.getElementById('offlineQueueBanner');
+        const textEl = document.getElementById('offlineQueueText');
+        const errorEl = document.getElementById('offlineQueueError');
+        const syncBtn = document.getElementById('offlineQueueSyncBtn');
+
+        if (!queue) {
+            return;
+        }
+
+        queue.configureOfflineQueue({
+            userId: {{ auth()->id() ?? 'null' }},
+            endpoints: {
+                scan: @js(route('member.patrol.sync')),
+                incident: @js(route('member.incidents.sync')),
+            },
+        });
+
+        const refreshQueue = async () => {
+            const summary = await queue.queueSummary();
+
+            if (!banner) {
+                return;
+            }
+
+            if (summary.total === 0) {
+                banner.classList.add('hidden');
+                errorEl?.classList.add('hidden');
+
+                return;
+            }
+
+            banner.classList.remove('hidden');
+
+            if (textEl) {
+                textEl.textContent = summary.pending > 0
+                    ? `${summary.pending} data menunggu sinkronisasi.`
+                    : `${summary.failed} data gagal disinkronkan.`;
+            }
+
+            const firstError = summary.items.find((item) => item.lastError)?.lastError;
+
+            if (errorEl) {
+                errorEl.textContent = firstError || '';
+                errorEl.classList.toggle('hidden', !firstError);
+            }
+        };
+
+        syncBtn?.addEventListener('click', async () => {
+            syncBtn.disabled = true;
+            syncBtn.textContent = 'Menyinkronkan...';
+
+            try {
+                const summary = await queue.queueSummary();
+
+                if (summary.failed > 0) {
+                    await queue.retryFailed();
+                } else {
+                    await queue.syncPending();
+                }
+            } finally {
+                syncBtn.disabled = false;
+                syncBtn.textContent = 'Sync sekarang';
+                refreshQueue();
+            }
+        });
+
+        queue.onQueueChange(refreshQueue);
+        window.addEventListener('online', refreshQueue);
+        window.addEventListener('offline', refreshQueue);
+        queue.startAutoSync();
+        queue.refreshBootstrap();
+        window.addEventListener('online', () => queue.refreshBootstrap());
+        refreshQueue();
+
+        // ── Peringatan logout saat masih ada antrean ─────────────────────
+        let logoutConfirmed = false;
+        const logoutForm = document.getElementById('logoutForm');
+
+        logoutForm?.addEventListener('submit', (event) => {
+            if (logoutConfirmed) {
+                return;
+            }
+
+            event.preventDefault();
+
+            queue.queueSummary().then((summary) => {
+                if (summary.total === 0
+                    || confirm(`${summary.total} data belum terkirim. Logout sekarang? Data tersimpan di perangkat dan dikirim saat login kembali.`)) {
+                    logoutConfirmed = true;
+
+                    if ('caches' in window) {
+                        caches.keys().then((keys) => Promise.all(
+                            keys.filter((key) => key.startsWith('sentinel-'))
+                                .map((key) => caches.delete(key))
+                        ));
+                    }
+
+                    logoutForm.submit();
+                }
+            });
+        });
+    });
+    </script>
 
 </body>
 </html>
