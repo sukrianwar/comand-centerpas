@@ -45,7 +45,7 @@
                         </div>
                         <h3 class="text-headline-md md:text-display font-bold mb-2">{{ $schedule->schedule_name }}</h3>
                         <p class="text-title-md opacity-90 flex items-center gap-sm">
-                            <span class="material-symbols-outlined text-[20px]">location_on</span> Area: {{ $schedule->area?->area_name ?? '-' }}
+                            <span class="material-symbols-outlined text-[20px]">location_on</span> Area: {{ $schedule->area_names }}
                         </p>
                     </div>
                     <div class="bg-black/20 backdrop-blur-md text-white px-lg py-md rounded-2xl text-center border border-white/10 shadow-inner">
@@ -175,7 +175,7 @@
                     <h4 class="text-title-md font-bold text-on-surface truncate">{{ $upcoming->schedule_name }}</h4>
                     <p class="text-body-md text-secondary mt-1 flex items-center gap-xs">
                         <span class="material-symbols-outlined text-[16px]">location_on</span>
-                        {{ $upcoming->area?->area_name ?? '-' }}
+                        {{ $upcoming->area_names }}
                         <span class="material-symbols-outlined text-[16px] ml-xs">schedule</span>
                         {{ \Carbon\Carbon::parse($upcoming->start_time)->format('H:i') }} – {{ \Carbon\Carbon::parse($upcoming->end_time)->format('H:i') }}
                     </p>

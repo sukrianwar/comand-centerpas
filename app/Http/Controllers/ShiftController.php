@@ -25,7 +25,7 @@ class ShiftController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('shift_name', 'like', "%{$search}%")
-                  ->orWhere('shift_code', 'like', "%{$search}%");
+                    ->orWhere('shift_code', 'like', "%{$search}%");
             });
         }
 
@@ -38,9 +38,9 @@ class ShiftController extends Controller
         // Statistik dihitung dari seluruh shift (tidak terpengaruh filter)
         $allShifts = Shift::all();
         $stats = [
-            'total'        => $allShifts->count(),
-            'active'       => $allShifts->where('status', 'active')->count(),
-            'inactive'     => $allShifts->where('status', 'inactive')->count(),
+            'total' => $allShifts->count(),
+            'active' => $allShifts->where('status', 'active')->count(),
+            'inactive' => $allShifts->where('status', 'inactive')->count(),
             'avg_duration' => $allShifts->isNotEmpty()
                 ? round($allShifts->avg(fn (Shift $shift) => $shift->duration_hours), 1)
                 : 0,

@@ -134,9 +134,15 @@
                         {{ $user->email ?: '-' }}
                     </td>
 
+                    @php($canManageRow = auth()->check() && auth()->user()->canManageUser($user))
+
                     {{-- Status Toggle --}}
                     <td class="py-sm px-md text-center">
-                        @if(auth()->check() && auth()->id() === $user->id)
+                        @if(! $canManageRow)
+                            <span class="inline-flex items-center justify-center px-2 py-1 bg-surface-container text-secondary text-[11px] uppercase tracking-wider rounded-full border border-outline-variant font-bold opacity-70 cursor-not-allowed" title="Akun Super Admin hanya dapat dikelola Super Admin">
+                                Protected
+                            </span>
+                        @elseif(auth()->check() && auth()->id() === $user->id)
                             <span class="inline-flex items-center justify-center px-2 py-1 bg-emerald-50 text-emerald-700 text-[11px] uppercase tracking-wider rounded-full border border-emerald-200 font-bold opacity-60 cursor-not-allowed" title="Anda tidak bisa mengubah status Anda sendiri">
                                 Active (You)
                             </span>
@@ -176,12 +182,14 @@
                         </form>
                         @endif
 
+                        @if($canManageRow)
                         <a href="{{ route('petugas.edit', $user) }}"
                            class="inline-flex p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors" title="Edit">
                             <span class="material-symbols-outlined text-[20px]">edit</span>
                         </a>
+                        @endif
 
-                        @if(!auth()->check() || auth()->id() !== $user->id)
+                        @if($canManageRow && (!auth()->check() || auth()->id() !== $user->id))
                         <form method="POST"
                               action="{{ route('petugas.destroy', $user) }}"
                               class="inline"

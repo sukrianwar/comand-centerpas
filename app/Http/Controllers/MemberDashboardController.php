@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PatrolLog;
 use App\Models\PatrolSchedule;
+use App\Support\PatrolOccurrence;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,7 +19,6 @@ class MemberDashboardController extends Controller
     {
         $user = auth()->user();
         $now = Carbon::now();
-        $today = $now->toDateString();
 
         // ── Sapaan dinamis berdasarkan jam ───────────────────────────────────
         $hour = (int) $now->format('H');
@@ -32,32 +32,47 @@ class MemberDashboardController extends Controller
         // ── Jadwal aktif sekarang (global, berlaku harian) ───────────────────
         $activeSchedules = PatrolSchedule::with(['checkpoints' => function ($q) {
             $q->orderByPivot('sequence_number', 'asc');
-        }, 'area', 'shift'])
+        }, 'area', 'areas', 'shiftMaster'])
             ->activeNow()
             ->orderBy('start_time')
             ->get();
 
-        // Progress scan per jadwal, dihitung per petugas yang login HARI INI
-        // (jadwal berlaku harian — scan kemarin tidak dihitung ulang). Satu
-        // query untuk semua jadwal aktif agar tidak terjadi N+1.
-        $scannedPerSchedule = PatrolLog::where('user_id', $user->id)
-            ->whereDate('scanned_at', $today)
-            ->whereIn('patrol_schedule_id', $activeSchedules->pluck('id'))
-            ->get(['patrol_schedule_id', 'checkpoint_id'])
-            ->groupBy('patrol_schedule_id');
+        // Progress scan per jadwal bersifat GLOBAL dan mengikuti window
+        // occurrence masing-masing jadwal (shift malam tetap satu window).
+        // Satu query untuk semua jadwal aktif agar tidak terjadi N+1.
+        $windows = $activeSchedules->mapWithKeys(fn (PatrolSchedule $schedule) => [
+            $schedule->id => PatrolOccurrence::window($schedule, $now),
+        ]);
 
-        $activeSchedules->each(function ($schedule) use ($scannedPerSchedule) {
+        $scannedPerSchedule = $activeSchedules->isEmpty()
+            ? collect()
+            : PatrolLog::whereIn('patrol_schedule_id', $activeSchedules->pluck('id'))
+                ->whereBetween('scanned_at', [
+                    $windows->map(fn (array $window) => $window[0])->min(),
+                    $windows->map(fn (array $window) => $window[1])->max(),
+                ])
+                ->get(['patrol_schedule_id', 'checkpoint_id', 'scanned_at'])
+                ->groupBy('patrol_schedule_id');
+
+        $activeSchedules->each(function ($schedule) use ($scannedPerSchedule, $windows) {
+            [$start, $end] = $windows->get($schedule->id);
+
             $schedule->scannedCheckpointIds = $scannedPerSchedule
                 ->get($schedule->id, collect())
+                ->filter(fn (PatrolLog $log) => $log->scanned_at->betweenIncluded($start, $end))
                 ->pluck('checkpoint_id')
-                ->toArray();
+                ->unique()
+                ->values()
+                ->all();
         });
 
-        // ── Statistik hari ini (berbasis jadwal aktif) ───────────────────────
+        // ── Statistik hari ini (berbasis jadwal aktif, global) ───────────────
         $totalCheckpointsActive = $activeSchedules->sum(fn ($s) => $s->checkpoints->count());
-        $cpSelesai = PatrolLog::where('user_id', $user->id)
-            ->whereDate('scanned_at', $today)
-            ->count();
+        $cpSelesai = $activeSchedules->sum(function ($schedule) {
+            $checkpointIds = $schedule->checkpoints->pluck('id')->all();
+
+            return count(array_intersect($schedule->scannedCheckpointIds, $checkpointIds));
+        });
 
         $stats = [
             'jadwal_total' => $activeSchedules->count(),
@@ -66,8 +81,9 @@ class MemberDashboardController extends Controller
         ];
 
         // ── Jadwal mendatang (belum masuk jam, urut waktu mulai) ──────────────
-        $upcomingSchedules = PatrolSchedule::with('area')
+        $upcomingSchedules = PatrolSchedule::with(['area', 'areas'])
             ->whereIn('status', ['scheduled', 'ongoing'])
+            ->runsOn($now)
             ->where('start_time', '>', $now->format('H:i:s'))
             ->orderBy('start_time')
             ->limit(3)
@@ -80,7 +96,7 @@ class MemberDashboardController extends Controller
             $currentBadge = sprintf(
                 '%s • Shift %s (%s–%s)',
                 $user->role?->role_name ?? 'Petugas',
-                $first->shift?->shift_name ?? '-',
+                $first->shiftMaster?->shift_name ?? '-',
                 Carbon::parse($first->start_time)->format('H:i'),
                 Carbon::parse($first->end_time)->format('H:i')
             );

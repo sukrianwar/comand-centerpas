@@ -3,10 +3,12 @@
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\CheckpointController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\MemberDashboardController;
 use App\Http\Controllers\MemberIncidentController;
+use App\Http\Controllers\PatrolHistoryController;
 use App\Http\Controllers\PatrolLogController;
 use App\Http\Controllers\PatrolScheduleController;
 use App\Http\Controllers\ProfileController;
@@ -19,24 +21,35 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-// ══ Command Center — hanya user login + bukan Security Guard ══════════════════
-Route::middleware(['auth', 'restrict.guard'])->group(function () {
+// ══ Command Center — allowlist Super Admin, Admin, Supervisor ════════════════
+Route::middleware(['auth', 'commandcenter'])->group(function () {
 
     // Dashboard utama
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
+    // Filter tanggal modal Titik Terlewat
+    Route::get('/dashboard/missed-checkpoints', [DashboardController::class, 'missedCheckpoints'])
+        ->name('dashboard.missed-checkpoints');
+
+    // Riwayat patroli (Supervisor, Admin, Super Admin)
+    Route::get('/patrol-history', [PatrolHistoryController::class, 'index'])
+        ->name('patrol-history.index');
+
+    Route::get('/patrol-history/report', [PatrolHistoryController::class, 'report'])
+        ->name('patrol-history.report');
+
     // Incidents
     Route::get('/incidents', [IncidentController::class, 'index'])
         ->name('incidents.index');
 
-    Route::get('/settings', function () {
-        return view('settings.index');
-    })->name('settings.index');
-
     // ── Resource routes Command Center ──────────────────────────────────────
     Route::resource('patrol-schedules', PatrolScheduleController::class);
     Route::resource('areas', AreaController::class);
+    Route::get('areas/{area}/checkpoints/labels', [CheckpointController::class, 'labels'])
+        ->name('areas.checkpoints.labels');
+    Route::patch('areas/{area}/checkpoints/{checkpoint}/regenerate-barcode', [CheckpointController::class, 'regenerateBarcode'])
+        ->name('areas.checkpoints.regenerate-barcode');
     Route::resource('areas.checkpoints', CheckpointController::class)
         ->scoped()
         ->except(['index', 'show']);
@@ -69,16 +82,25 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
         ->name('member.patrol');
 
     // Endpoint scan checkpoint — dipanggil via AJAX/fetch dari frontend
+    Route::post('/member/patrol/resolve-barcode', [PatrolLogController::class, 'resolveBarcode'])
+        ->middleware('throttle:30,1')
+        ->name('member.patrol.resolve-barcode');
+
     Route::post('/member/patrol/scan', [PatrolLogController::class, 'store'])
+        ->middleware('throttle:20,1')
         ->name('member.patrol.scan');
 
     // Laporan insiden/temuan dari portal member
     Route::post('/member/incidents', [MemberIncidentController::class, 'store'])
+        ->middleware('throttle:5,1')
         ->name('member.incidents.store');
 
     // ── Riwayat scan ────────────────────────────────────────────────────────
     Route::get('/member/riwayat', [PatrolLogController::class, 'index'])
         ->name('member.riwayat');
+
+    Route::get('/member/riwayat/checkpoint', [PatrolLogController::class, 'checkpoints'])
+        ->name('member.riwayat.checkpoints');
 
     // ── Profil ──────────────────────────────────────────────────────────────
     Route::get('/member/profile', function () {
@@ -88,6 +110,14 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
 
 // ══ Profile (Breeze) — semua role yang sudah login ═══════════════════════════
 Route::middleware('auth')->group(function () {
+    // Foto bukti privat — hanya pemilik atau Command Center.
+    Route::get('/media/patrol-log/{patrolLog}/{index?}', [EvidenceController::class, 'patrolLogPhoto'])
+        ->whereNumber('index')
+        ->name('media.patrol-log');
+
+    Route::get('/media/incident/{incident}', [EvidenceController::class, 'incidentPhoto'])
+        ->name('media.incident');
+
     // Harus di luar restrict.guard agar Security Guard hasil impersonasi bisa kembali.
     Route::post('impersonation/stop', [ImpersonationController::class, 'destroy'])
         ->name('impersonation.stop');

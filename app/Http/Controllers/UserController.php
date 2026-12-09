@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -26,7 +27,7 @@ class UserController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('username', 'like', "%{$search}%");
+                    ->orWhere('username', 'like', "%{$search}%");
             });
         }
 
@@ -48,13 +49,22 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
-        $roles = Role::select('id', 'role_name')->get();
-        return view('petugas.create', compact('roles'));
+        return view('petugas.create', ['roles' => $this->assignableRoles()]);
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
     {
+        $this->authorize('create', User::class);
+
         $user = User::create($request->validated());
+        $user->load('role');
+
+        Log::info('User account created', [
+            'actor_id' => auth()->id(),
+            'target_id' => $user->id,
+            'target_role' => $user->role?->role_name,
+            'ip' => $request->ip(),
+        ]);
 
         return redirect()
             ->route('petugas.index')
@@ -65,19 +75,41 @@ class UserController extends Controller
     {
         $this->authorize('update', $petuga);
 
-        $roles = Role::select('id', 'role_name')->get();
-        return view('petugas.edit', ['user' => $petuga, 'roles' => $roles]);
+        return view('petugas.edit', ['user' => $petuga, 'roles' => $this->assignableRoles()]);
     }
 
     public function update(UpdateUserRequest $request, User $petuga): RedirectResponse
     {
+        $this->authorize('update', $petuga);
+
         $data = $request->validated();
+        $newRole = Role::find($data['role_id']);
+        $wasSuperAdmin = $petuga->isSuperAdmin();
+        $willRemainSuperAdmin = $newRole?->role_name === 'Super Admin'
+            && $data['status'] === 'active';
+
+        if ($wasSuperAdmin && ! $willRemainSuperAdmin && $this->isLastActiveSuperAdmin($petuga)) {
+            return redirect()
+                ->back()
+                ->with('error', 'Super Admin aktif terakhir tidak dapat diturunkan role atau dinonaktifkan.');
+        }
 
         if (empty($data['password'])) {
             unset($data['password']);
         }
 
+        $oldRole = $petuga->role?->role_name;
         $petuga->update($data);
+        $petuga->load('role');
+
+        Log::info('User account updated', [
+            'actor_id' => auth()->id(),
+            'target_id' => $petuga->id,
+            'old_role' => $oldRole,
+            'new_role' => $petuga->role?->role_name,
+            'status' => $petuga->status,
+            'ip' => $request->ip(),
+        ]);
 
         return redirect()
             ->route('petugas.index')
@@ -94,10 +126,16 @@ class UserController extends Controller
                 ->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        $suffix = '#deleted-' . $petuga->id;
+        if ($petuga->isSuperAdmin() && $this->isLastActiveSuperAdmin($petuga)) {
+            return redirect()
+                ->back()
+                ->with('error', 'Super Admin aktif terakhir tidak dapat dihapus.');
+        }
+
+        $suffix = '#deleted-'.$petuga->id;
 
         $petuga->update([
-            'username' => Str::limit($petuga->username, 100 - strlen($suffix), '') . $suffix,
+            'username' => Str::limit($petuga->username, 100 - strlen($suffix), '').$suffix,
             'email' => null,
         ]);
 
@@ -105,7 +143,7 @@ class UserController extends Controller
 
         return redirect()
             ->route('petugas.index')
-            ->with('success', "Akun petugas berhasil dihapus.");
+            ->with('success', 'Akun petugas berhasil dihapus.');
     }
 
     public function toggleStatus(User $petuga): JsonResponse
@@ -115,7 +153,14 @@ class UserController extends Controller
         if (auth()->id() === $petuga->id) {
             return response()->json([
                 'success' => false,
-                'message' => 'Anda tidak dapat menonaktifkan akun Anda sendiri.'
+                'message' => 'Anda tidak dapat menonaktifkan akun Anda sendiri.',
+            ], 403);
+        }
+
+        if ($petuga->isSuperAdmin() && $petuga->status === 'active' && $this->isLastActiveSuperAdmin($petuga)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Super Admin aktif terakhir tidak dapat dinonaktifkan.',
             ], 403);
         }
 
@@ -125,7 +170,29 @@ class UserController extends Controller
         return response()->json([
             'success' => true,
             'new_status' => $petuga->status,
-            'message' => 'Status berhasil diubah.'
+            'message' => 'Status berhasil diubah.',
         ]);
+    }
+
+    /**
+     * Role yang boleh dipilih aktor saat ini.
+     */
+    private function assignableRoles()
+    {
+        return Role::select('id', 'role_name')
+            ->when(! auth()->user()?->isSuperAdmin(), fn ($query) => $query->where('role_name', '!=', 'Super Admin'))
+            ->get();
+    }
+
+    /**
+     * Cegah sistem kehilangan Super Admin aktif terakhir.
+     */
+    private function isLastActiveSuperAdmin(User $user): bool
+    {
+        return $user->isSuperAdmin()
+            && User::whereKeyNot($user->id)
+                ->where('status', 'active')
+                ->whereHas('role', fn ($query) => $query->where('role_name', 'Super Admin'))
+                ->doesntExist();
     }
 }

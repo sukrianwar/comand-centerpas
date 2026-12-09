@@ -25,6 +25,9 @@
         <h2 class="text-headline-lg font-headline-lg text-on-surface">{{ $area->area_name }}</h2>
         <p class="text-body-md text-secondary mt-xs flex items-center gap-sm">
             <span class="inline-block px-2 py-0.5 bg-surface-container text-on-surface text-label-caps rounded border border-outline-variant font-bold font-mono">{{ $area->area_code }}</span>
+            <span class="inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold {{ $area->isPerimeter() ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-sky-200 bg-sky-50 text-sky-700' }}">
+                {{ \App\Models\Area::PATROL_TYPES[$area->patrol_type] ?? 'Indoor' }}
+            </span>
             <span>{{ $area->checkpoints_count }} checkpoint &bull; {{ $area->patrol_schedules_count }} jadwal</span>
         </p>
     </div>
@@ -75,6 +78,20 @@
                 <x-input-error :messages="$errors->get('area_code')" class="mt-xs" />
             </div>
 
+            {{-- Tipe Patroli --}}
+            <div>
+                <label for="patrol_type" class="block text-body-sm font-semibold text-on-surface mb-xs">
+                    Tipe Patroli <span class="text-red-500">*</span>
+                </label>
+                <select id="patrol_type" name="patrol_type"
+                        class="w-full bg-surface-container-low border border-outline-variant rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10">
+                    @foreach(\App\Models\Area::PATROL_TYPES as $value => $label)
+                        <option value="{{ $value }}" @selected(old('patrol_type', $area->patrol_type) === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('patrol_type')" class="mt-xs" />
+            </div>
+
             {{-- Deskripsi --}}
             <div class="md:col-span-2">
                 <label for="description" class="block text-body-sm font-semibold text-on-surface mb-xs">
@@ -109,10 +126,18 @@
             </h3>
             <p class="text-label-md text-secondary mt-xs">Titik-titik checkpoint yang berada di area ini.</p>
         </div>
-        <a href="{{ route('areas.checkpoints.create', $area) }}"
-           class="bg-primary text-on-primary py-sm px-md rounded-xl hover:bg-surface-tint transition-colors flex items-center justify-center gap-xs text-body-sm font-semibold shadow-sm whitespace-nowrap">
-            <span class="material-symbols-outlined text-[18px]">add</span> Tambah Checkpoint
-        </a>
+        <div class="flex flex-wrap items-center gap-sm">
+            @if($area->isPerimeter())
+            <a href="{{ route('areas.checkpoints.labels', $area) }}"
+               class="inline-flex items-center justify-center gap-xs rounded-xl border border-outline-variant px-md py-sm text-body-sm font-semibold text-secondary transition-colors hover:bg-surface-container">
+                <span class="material-symbols-outlined text-[18px]">qr_code_2</span> Cetak QR Code
+            </a>
+            @endif
+            <a href="{{ route('areas.checkpoints.create', $area) }}"
+               class="bg-primary text-on-primary py-sm px-md rounded-xl hover:bg-surface-tint transition-colors flex items-center justify-center gap-xs text-body-sm font-semibold shadow-sm whitespace-nowrap">
+                <span class="material-symbols-outlined text-[18px]">add</span> Tambah Checkpoint
+            </a>
+        </div>
     </div>
 
     <div class="overflow-x-auto">
@@ -120,6 +145,9 @@
             <thead>
                 <tr class="border-b border-outline-variant/60 text-label-md font-label-md text-secondary">
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Nama Checkpoint</th>
+                    @if($area->isPerimeter())
+                    <th class="py-sm px-md font-medium uppercase tracking-wider">QR Code</th>
+                    @endif
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Deskripsi</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider text-center">Status</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider text-center">Jadwal</th>
@@ -130,6 +158,21 @@
                 @forelse($checkpoints as $cp)
                 <tr class="border-b border-outline-variant {{ $loop->even ? 'bg-surface-container-low' : '' }} hover:bg-surface-container-low transition-colors group">
                     <td class="py-sm px-md font-semibold text-primary">{{ $cp->checkpoint_name }}</td>
+
+                    @if($area->isPerimeter())
+                    <td class="py-sm px-md font-mono text-secondary">
+                        {{ $cp->barcode ?: '-' }}
+                        @if($cp->barcode)
+                        <form method="POST" action="{{ route('areas.checkpoints.regenerate-barcode', [$area, $cp]) }}" class="inline" onsubmit="return confirm('Buat ulang QR Code checkpoint ini? Label lama tidak akan berlaku lagi.');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="ml-xs align-middle text-primary hover:underline" title="Buat ulang QR Code">
+                                <span class="material-symbols-outlined text-[16px] align-middle">autorenew</span>
+                            </button>
+                        </form>
+                        @endif
+                    </td>
+                    @endif
 
                     <td class="py-sm px-md text-secondary">{{ $cp->description ?: '-' }}</td>
 
@@ -182,7 +225,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" class="py-xl px-md text-center text-secondary">
+                    <td colspan="{{ $area->isPerimeter() ? 6 : 5 }}" class="py-xl px-md text-center text-secondary">
                         <div class="flex flex-col items-center gap-sm opacity-60">
                             <span class="material-symbols-outlined text-[48px]">pin_drop</span>
                             <p class="text-body-md font-medium">Belum ada checkpoint di area ini</p>

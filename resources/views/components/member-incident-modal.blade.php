@@ -179,9 +179,9 @@
 
                     <label class="inline-flex cursor-pointer items-center gap-sm rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm font-semibold text-on-surface transition-colors hover:bg-surface-container">
                         <span class="material-symbols-outlined text-[20px] text-primary">photo_camera</span>
-                        <span x-text="photoName ? 'Ganti Foto' : 'Ambil / Pilih Foto'"></span>
+                        <span x-text="photoName ? 'Ganti Foto' : 'Ambil Foto'"></span>
                         <input x-ref="photoInput" type="file" name="photo"
-                               accept="image/jpeg,image/png,image/webp"
+                               accept="image/jpeg,image/png,image/webp" capture="environment"
                                class="hidden" @change="onPhotoSelected($event)">
                     </label>
                     <p class="mt-1 text-[11px] text-secondary">Wajib. Format JPEG/PNG/WebP, maksimal 5 MB.</p>

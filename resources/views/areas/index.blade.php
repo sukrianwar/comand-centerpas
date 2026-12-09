@@ -54,6 +54,7 @@
             <thead>
                 <tr class="border-b border-outline-variant/60 text-label-md font-label-md text-secondary">
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Nama Area</th>
+                    <th class="py-sm px-md font-medium uppercase tracking-wider">Tipe</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Kode Area</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Deskripsi</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider text-center">Jumlah Checkpoint</th>
@@ -69,6 +70,13 @@
                     {{-- Nama Area --}}
                     <td class="py-sm px-md font-semibold text-primary">
                         {{ $area->area_name }}
+                    </td>
+
+                    {{-- Tipe Patroli --}}
+                    <td class="py-sm px-md">
+                        <span class="inline-block rounded-full border px-2 py-1 text-[11px] font-bold {{ $area->isPerimeter() ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-sky-200 bg-sky-50 text-sky-700' }}">
+                            {{ \App\Models\Area::PATROL_TYPES[$area->patrol_type] ?? 'Indoor' }}
+                        </span>
                     </td>
 
                     {{-- Kode Area --}}
@@ -136,7 +144,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" class="py-xl px-md text-center text-secondary">
+                    <td colspan="7" class="py-xl px-md text-center text-secondary">
                         <div class="flex flex-col items-center gap-sm opacity-60">
                             <span class="material-symbols-outlined text-[48px]">location_on</span>
                             <p class="text-body-md font-medium">Belum ada data area</p>

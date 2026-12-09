@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Area;
+use App\Models\Shift;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use App\Models\Shift;
 
 class StorePatrolScheduleRequest extends FormRequest
 {
@@ -16,10 +17,16 @@ class StorePatrolScheduleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'area_id' => ['required', Rule::exists('areas', 'id')->whereNull('deleted_at')],
+            'schedule_name' => ['required', 'string', 'max:150'],
+            'area_ids' => ['required', 'array', 'min:1'],
+            'area_ids.*' => ['integer', 'distinct', Rule::exists('areas', 'id')->whereNull('deleted_at')],
 
             'shift_id' => ['required', Rule::exists('shifts', 'id')->whereNull('deleted_at')],
             'round_number' => ['required', 'integer', 'min:1', 'max:3'],
+
+            'repeat_type' => ['required', 'in:daily,custom'],
+            'days' => ['nullable', 'array', 'required_if:repeat_type,custom', 'min:1'],
+            'days.*' => ['integer', 'in:1,2,3,4,5,6,7', 'distinct'],
 
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => [
@@ -55,7 +62,10 @@ class StorePatrolScheduleRequest extends FormRequest
             'checkpoints' => ['required', 'array', 'min:1'],
             'checkpoints.*' => [
                 'integer',
-                Rule::exists('checkpoints', 'id')->whereNull('deleted_at')->where('status', 'active'),
+                Rule::exists('checkpoints', 'id')
+                    ->whereNull('deleted_at')
+                    ->where('status', 'active')
+                    ->whereIn('area_id', (array) $this->input('area_ids', [])),
             ],
         ];
     }
@@ -63,16 +73,27 @@ class StorePatrolScheduleRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'schedule_name.required' => 'Nama jadwal / rute wajib diisi.',
+            'schedule_name.max' => 'Nama jadwal / rute maksimal 150 karakter.',
             'round_number.required' => 'Urutan putaran patroli (ke-1, ke-2, atau ke-3) wajib diisi.',
             'round_number.integer' => 'Urutan putaran harus berupa angka.',
             'round_number.min' => 'Urutan putaran minimal adalah 1.',
             'round_number.max' => 'Urutan putaran maksimal adalah 3.',
+            'repeat_type.required' => 'Tipe pengulangan jadwal wajib dipilih.',
+            'repeat_type.in' => 'Tipe pengulangan jadwal tidak valid.',
+            'days.required_if' => 'Pilih minimal satu hari patroli.',
+            'days.min' => 'Pilih minimal satu hari patroli.',
+            'days.*.in' => 'Hari patroli tidak valid.',
+            'days.*.distinct' => 'Hari patroli tidak boleh duplikat.',
 
             'checkpoints.required' => 'Minimal satu checkpoint harus dipilih untuk rute patroli ini.',
             'checkpoints.min' => 'Minimal satu checkpoint harus dipilih untuk rute patroli ini.',
-            'checkpoints.*.exists' => 'Salah satu checkpoint yang dipilih tidak valid atau sudah tidak aktif.',
+            'checkpoints.*.exists' => 'Salah satu checkpoint yang dipilih tidak valid, tidak aktif, atau bukan bagian dari area yang dipilih.',
 
-            'area_id.exists' => 'Area yang dipilih tidak valid.',
+            'area_ids.required' => 'Pilih minimal satu area patroli.',
+            'area_ids.array' => 'Area patroli tidak valid.',
+            'area_ids.min' => 'Pilih minimal satu area patroli.',
+            'area_ids.*.exists' => 'Area yang dipilih tidak valid.',
             'shift_id.required' => 'Shift wajib dipilih.',
             'shift_id.exists' => 'Shift yang dipilih tidak valid.',
             'status.in' => 'Status jadwal tidak valid.',
@@ -80,15 +101,56 @@ class StorePatrolScheduleRequest extends FormRequest
     }
 
     /**
-     * Ubah format checkpoints menjadi array sederhana sebelum validasi
-     * dan pastikan tidak ada duplikat.
+     * Ubah format area & checkpoints menjadi array sederhana sebelum
+     * validasi dan pastikan tidak ada duplikat.
      */
     protected function prepareForValidation(): void
     {
+        if ($this->input('repeat_type') === 'daily') {
+            $this->merge(['days' => null]);
+        } elseif ($this->has('days')) {
+            $this->merge([
+                'days' => array_values(array_unique(array_map('intval', (array) $this->input('days', [])))),
+            ]);
+        }
+
+        if ($this->has('area_ids')) {
+            $this->merge([
+                'area_ids' => array_values(array_unique(array_map('intval', (array) $this->input('area_ids', [])))),
+            ]);
+        }
+
         if ($this->has('checkpoints')) {
             $this->merge([
                 'checkpoints' => array_unique(array_values($this->checkpoints ?? [])),
             ]);
         }
+    }
+
+    /**
+     * Semua area dalam satu jadwal harus memiliki tipe patroli yang sama.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->has('area_ids')) {
+                return;
+            }
+
+            $areaIds = (array) $this->input('area_ids', []);
+
+            if ($areaIds === []) {
+                return;
+            }
+
+            $types = Area::whereIn('id', $areaIds)->pluck('patrol_type')->unique();
+
+            if ($types->count() > 1) {
+                $validator->errors()->add(
+                    'area_ids',
+                    'Semua area dalam satu jadwal harus memiliki tipe patroli yang sama (indoor/perimeter).'
+                );
+            }
+        });
     }
 }

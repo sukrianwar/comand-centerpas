@@ -49,6 +49,21 @@
                 <x-input-error :messages="$errors->get('area_code')" class="mt-xs" />
             </div>
 
+            {{-- Tipe Patroli --}}
+            <div>
+                <label for="patrol_type" class="block text-body-sm font-semibold text-on-surface mb-xs">
+                    Tipe Patroli <span class="text-red-500">*</span>
+                </label>
+                <select id="patrol_type" name="patrol_type"
+                        class="w-full bg-surface-container-low border border-outline-variant rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10">
+                    @foreach(\App\Models\Area::PATROL_TYPES as $value => $label)
+                        <option value="{{ $value }}" @selected(old('patrol_type', 'indoor') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <p class="text-label-md text-secondary mt-xs">Perimeter luar memakai scan QR Code. Indoor memakai checklist manual.</p>
+                <x-input-error :messages="$errors->get('patrol_type')" class="mt-xs" />
+            </div>
+
             {{-- Deskripsi --}}
             <div>
                 <label for="description" class="block text-body-sm font-semibold text-on-surface mb-xs">

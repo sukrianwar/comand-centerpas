@@ -47,6 +47,21 @@
                 <x-input-error :messages="$errors->get('checkpoint_name')" class="mt-xs" />
             </div>
 
+            @if($area->isPerimeter())
+            <div class="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-sm">
+                <p class="text-body-sm font-semibold text-amber-800 flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-[18px]">qr_code_2</span>
+                    Patroli Perimeter
+                </p>
+                <p class="text-label-md text-amber-700 mt-xs">
+                    QR Code dibuat otomatis oleh sistem. Gunakan tombol “Cetak QR Code” di detail area untuk mencetak label.
+                    @if(isset($checkpoint) && $checkpoint->barcode)
+                        <span class="mt-xs block font-mono">{{ $checkpoint->barcode }}</span>
+                    @endif
+                </p>
+            </div>
+            @endif
+
             {{-- Status --}}
             <div class="md:col-span-2">
                 <label for="status" class="block text-body-sm font-semibold text-on-surface mb-xs">

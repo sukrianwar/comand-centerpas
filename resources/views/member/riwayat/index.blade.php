@@ -9,27 +9,35 @@
     <form method="GET" action="{{ route('member.riwayat') }}" class="flex items-center gap-sm flex-wrap">
         <div class="relative">
             <span class="material-symbols-outlined absolute left-md top-1/2 -translate-y-1/2 text-secondary pointer-events-none">calendar_today</span>
-            <input type="date" name="date_from" value="{{ request('date_from') }}"
+            <input type="date" name="date_from" value="{{ old('date_from', request('date_from')) }}"
                    class="bg-surface border border-outline-variant rounded-2xl py-md pl-[48px] pr-md text-body-lg text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-sm">
         </div>
         <span class="text-secondary">—</span>
         <div class="relative">
-            <input type="date" name="date_to" value="{{ request('date_to') }}"
+            <input type="date" name="date_to" value="{{ old('date_to', request('date_to')) }}"
                    class="bg-surface border border-outline-variant rounded-2xl py-md pl-md pr-md text-body-lg text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-sm">
         </div>
-        <select name="status" class="appearance-none bg-surface border border-outline-variant rounded-2xl py-md pl-md pr-xl text-body-lg text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-sm cursor-pointer">
-            <option value="">Semua Status</option>
-            <option value="on_time" {{ request('status') === 'on_time' ? 'selected' : '' }}>Tepat Waktu</option>
-            <option value="late" {{ request('status') === 'late' ? 'selected' : '' }}>Terlambat</option>
-        </select>
         <button type="submit" class="bg-primary text-on-primary font-bold py-md px-xl rounded-2xl hover:opacity-90 transition-all shadow-sm">
             Filter
         </button>
-        @if(request()->anyFilled(['date_from', 'date_to', 'status']))
+        @if(request()->anyFilled(['date_from', 'date_to']))
             <a href="{{ route('member.riwayat') }}" class="text-secondary hover:text-on-surface transition-colors text-body-md font-bold">Reset</a>
         @endif
     </form>
 </div>
+
+@include('member.riwayat._tabs')
+
+@if($errors->any())
+    <div class="mb-lg rounded-xl border border-red-200 bg-red-50 p-md text-red-700" role="alert">
+        <p class="text-body-sm font-bold">Filter tidak valid</p>
+        <ul class="mt-xs list-disc pl-md text-body-sm">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
 
 @if($logs->count() > 0)
     <!-- Desktop Table View -->
@@ -48,32 +56,26 @@
                 @foreach($logs as $log)
                 <tr class="hover:bg-surface-container-lowest transition-colors">
                     <td class="py-lg px-lg">
-                        <p class="text-title-md font-bold text-on-surface">{{ \Carbon\Carbon::parse($log->scanned_at)->format('d M Y') }}</p>
+                        <p class="text-title-md font-bold text-on-surface">Operasional {{ $log->operational_date?->format('d M Y') ?? '-' }}</p>
                         <p class="text-body-md text-secondary flex items-center gap-xs mt-1">
-                            <span class="material-symbols-outlined text-[16px]">schedule</span> {{ \Carbon\Carbon::parse($log->scanned_at)->format('H:i') }}
+                            <span class="material-symbols-outlined text-[16px]">schedule</span> Scan {{ $log->scanned_at?->format('d M Y, H:i') }} WIB
                         </p>
                     </td>
                     <td class="py-lg px-lg">
-                        <p class="text-title-md font-bold text-on-surface">{{ $log->checkpoint->checkpoint_name ?? '-' }}</p>
+                        <p class="text-title-md font-bold text-on-surface">{{ $log->checkpoint?->checkpoint_name ?? '-' }}</p>
                     </td>
                     <td class="py-lg px-lg">
-                        <p class="text-body-lg text-secondary">{{ $log->patrolSchedule->schedule_name ?? '-' }}</p>
+                        <p class="text-body-lg text-secondary">{{ $log->patrolSchedule?->schedule_name ?? '-' }}</p>
                     </td>
                     <td class="py-lg px-lg">
                         <p class="text-body-lg text-secondary flex items-center gap-xs">
-                            <span class="material-symbols-outlined text-[20px]">location_on</span> {{ $log->patrolSchedule->area->area_name ?? '-' }}
+                            <span class="material-symbols-outlined text-[20px]">location_on</span> {{ $log->patrolSchedule?->area_names ?? '-' }}
                         </p>
                     </td>
                     <td class="py-lg px-lg text-right">
-                        @if($log->status === 'on_time')
-                            <span class="inline-flex items-center gap-sm px-3 py-1.5 bg-emerald-50 text-emerald-700 text-body-md font-bold rounded-full border border-emerald-200">
-                                <span class="material-symbols-outlined text-[18px]">check_circle</span> Tepat Waktu
-                            </span>
-                        @else
-                            <span class="inline-flex items-center gap-sm px-3 py-1.5 bg-amber-50 text-amber-700 text-body-md font-bold rounded-full border border-amber-300">
-                                <span class="material-symbols-outlined text-[18px]">warning</span> Terlambat
-                            </span>
-                        @endif
+                        <span class="inline-flex items-center gap-sm px-3 py-1.5 bg-emerald-50 text-emerald-700 text-body-md font-bold rounded-full border border-emerald-200">
+                            <span class="material-symbols-outlined text-[18px]">check_circle</span> Selesai
+                        </span>
                     </td>
                 </tr>
                 @endforeach
@@ -87,23 +89,22 @@
         <div class="bg-surface border border-outline-variant rounded-2xl p-lg shadow-sm">
             <div class="flex items-start justify-between gap-md mb-md">
                 <div>
-                    <p class="text-label-md text-secondary font-bold mb-1">{{ \Carbon\Carbon::parse($log->scanned_at)->format('d M Y • H:i') }}</p>
-                    <h4 class="text-title-lg font-bold text-on-surface">{{ $log->checkpoint->checkpoint_name ?? '-' }}</h4>
+                    <p class="text-label-md text-secondary font-bold mb-1">
+                        Operasional {{ $log->operational_date?->format('d M Y') ?? '-' }} &bull;
+                        Scan {{ $log->scanned_at?->format('d M Y, H:i') }} WIB
+                    </p>
+                    <h4 class="text-title-lg font-bold text-on-surface">{{ $log->checkpoint?->checkpoint_name ?? '-' }}</h4>
                 </div>
-                @if($log->status === 'on_time')
-                    <span class="inline-flex items-center gap-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 text-label-md font-bold rounded-full border border-emerald-200">Tepat Waktu</span>
-                @else
-                    <span class="inline-flex items-center gap-xs px-2.5 py-1 bg-amber-50 text-amber-700 text-label-md font-bold rounded-full border border-amber-300">Terlambat</span>
-                @endif
+                <span class="inline-flex items-center gap-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 text-label-md font-bold rounded-full border border-emerald-200">Selesai</span>
             </div>
             <div class="grid grid-cols-2 gap-md bg-surface-container-lowest p-md rounded-xl border border-outline-variant">
                 <div>
                     <p class="text-label-sm text-secondary uppercase tracking-wider mb-1">Rute</p>
-                    <p class="text-body-md font-bold">{{ $log->patrolSchedule->schedule_name ?? '-' }}</p>
+                    <p class="text-body-md font-bold">{{ $log->patrolSchedule?->schedule_name ?? '-' }}</p>
                 </div>
                 <div>
                     <p class="text-label-sm text-secondary uppercase tracking-wider mb-1">Area</p>
-                    <p class="text-body-md font-bold">{{ $log->patrolSchedule->area->area_name ?? '-' }}</p>
+                    <p class="text-body-md font-bold">{{ $log->patrolSchedule?->area_names ?? '-' }}</p>
                 </div>
             </div>
         </div>

@@ -16,7 +16,7 @@
                 <p class="text-body-md font-bold text-on-surface truncate">{{ $ts->schedule_name }}</p>
                 <p class="text-label-md text-secondary truncate flex items-center gap-xs">
                     <span class="material-symbols-outlined text-[14px]">location_on</span>
-                    {{ $ts->area?->area_name ?? '-' }}
+                    {{ $ts->area_names }}
                 </p>
             </div>
             <div class="flex flex-col items-end gap-xs flex-shrink-0">

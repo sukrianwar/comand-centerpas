@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Shift;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +16,7 @@ class UpdateShiftRequest extends FormRequest
     public function rules(): array
     {
         $shift = $this->route('shift');
-        $shiftId = $shift instanceof \App\Models\Shift ? $shift->id : $shift;
+        $shiftId = $shift instanceof Shift ? $shift->id : $shift;
 
         return [
             'shift_name' => [
@@ -27,8 +28,8 @@ class UpdateShiftRequest extends FormRequest
                 Rule::unique('shifts', 'shift_code')->ignore($shiftId),
             ],
             'start_time' => ['required', 'date_format:H:i'],
-            'end_time'   => ['required', 'date_format:H:i', 'different:start_time'],
-            'status'     => ['required', 'in:active,inactive'],
+            'end_time' => ['required', 'date_format:H:i', 'different:start_time'],
+            'status' => ['required', 'in:active,inactive'],
             'description' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -37,12 +38,12 @@ class UpdateShiftRequest extends FormRequest
     {
         return [
             'shift_name.required' => 'Nama shift wajib diisi.',
-            'shift_name.unique'   => 'Nama shift ini sudah digunakan.',
-            'shift_code.unique'   => 'Kode shift ini sudah digunakan, gunakan kode lain.',
+            'shift_name.unique' => 'Nama shift ini sudah digunakan.',
+            'shift_code.unique' => 'Kode shift ini sudah digunakan, gunakan kode lain.',
             'start_time.required' => 'Jam mulai wajib diisi.',
-            'end_time.required'   => 'Jam selesai wajib diisi.',
-            'end_time.different'  => 'Jam selesai tidak boleh sama dengan jam mulai.',
-            'status.in'           => 'Status shift tidak valid.',
+            'end_time.required' => 'Jam selesai wajib diisi.',
+            'end_time.different' => 'Jam selesai tidak boleh sama dengan jam mulai.',
+            'status.in' => 'Status shift tidak valid.',
         ];
     }
 }

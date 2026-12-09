@@ -3,20 +3,20 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreAreaRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->canManageMasterData() ?? false;
     }
 
     public function rules(): array
     {
         return [
-            'area_name'   => ['required', 'string', 'max:150'],
-            'area_code'   => ['required', 'string', 'max:30', 'unique:areas,area_code'],
+            'area_name' => ['required', 'string', 'max:150'],
+            'patrol_type' => ['required', 'in:indoor,perimeter'],
+            'area_code' => ['required', 'string', 'max:30', 'unique:areas,area_code'],
             'description' => ['nullable', 'string', 'max:255'],
         ];
     }

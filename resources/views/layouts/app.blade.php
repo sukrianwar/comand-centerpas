@@ -116,6 +116,24 @@
                 @endif
             </a>
 
+            @can('viewAny', \App\Models\PatrolLog::class)
+            <!-- Riwayat Patroli -->
+            <a href="{{ route('patrol-history.index') }}"
+               class="group flex items-center gap-sm px-sm py-[9px] rounded-xl transition-all duration-200
+               {{ request()->routeIs('patrol-history.*')
+                   ? 'bg-primary text-on-primary font-bold shadow-sm shadow-primary/20'
+                   : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}">
+                <span class="material-symbols-outlined text-[20px] flex-shrink-0"
+                    @if(request()->routeIs('patrol-history.*')) style="font-variation-settings: 'FILL' 1;" @endif>
+                    history
+                </span>
+                <span class="text-[13px] font-medium leading-none">Riwayat Patroli</span>
+                @if(request()->routeIs('patrol-history.*'))
+                    <span class="ml-auto w-1.5 h-1.5 rounded-full bg-on-primary/60"></span>
+                @endif
+            </a>
+            @endcan
+
             <!-- Laporan Insiden -->
             <a href="{{ route('incidents.index') }}"
                class="group flex items-center gap-sm px-sm py-[9px] rounded-xl transition-all duration-200
@@ -166,12 +184,14 @@
                         <span>Area &amp; Checkpoint</span>
                     </a>
 
+                    @if(auth()->check() && auth()->user()->canManageUsers())
                     <a href="{{ route('petugas.index') }}"
                        class="flex items-center gap-sm px-sm py-[7px] rounded-lg text-[12px] transition-all duration-150
                        {{ request()->routeIs('petugas.*') ? 'bg-primary/10 text-primary font-bold' : 'text-secondary hover:text-on-surface hover:bg-surface-container-high' }}">
                         <span class="material-symbols-outlined text-[16px]" @if(request()->routeIs('petugas.*')) style="font-variation-settings: 'FILL' 1;" @endif>badge</span>
                         <span>Data Petugas</span>
                     </a>
+                    @endif
 
                     <a href="{{ route('shifts.index') }}"
                        class="flex items-center gap-sm px-sm py-[7px] rounded-lg text-[12px] transition-all duration-150
@@ -183,21 +203,6 @@
             </div>
             @endif
 
-            <!-- Section Label -->
-            <p class="text-[10px] font-bold text-secondary/60 uppercase tracking-[0.12em] px-sm pt-sm pb-xs">Sistem</p>
-
-            <!-- Settings -->
-            <a href="{{ route('settings.index') }}"
-               class="group flex items-center gap-sm px-sm py-[9px] rounded-xl transition-all duration-200
-               {{ request()->routeIs('settings.*')
-                   ? 'bg-primary text-on-primary font-bold shadow-sm shadow-primary/20'
-                   : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}">
-                <span class="material-symbols-outlined text-[20px] flex-shrink-0"
-                    @if(request()->routeIs('settings.*')) style="font-variation-settings: 'FILL' 1;" @endif>
-                    settings
-                </span>
-                <span class="text-[13px] font-medium leading-none">System Settings</span>
-            </a>
         </nav>
 
         <!-- Footer Actions -->

@@ -8,15 +8,15 @@ class UpdateCheckpointRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->canManageMasterData() ?? false;
     }
 
     public function rules(): array
     {
         return [
             'checkpoint_name' => ['required', 'string', 'max:150'],
-            'status'          => ['required', 'in:active,inactive'],
-            'description'     => ['nullable', 'string', 'max:255'],
+            'status' => ['required', 'in:active,inactive'],
+            'description' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

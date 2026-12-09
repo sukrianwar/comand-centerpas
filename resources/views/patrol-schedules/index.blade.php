@@ -97,6 +97,7 @@
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Area</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Shift</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Waktu Patroli</th>
+                    <th class="py-sm px-md font-medium uppercase tracking-wider">Hari</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider">Checkpoints</th>
                     <th class="py-sm px-md font-medium uppercase tracking-wider text-right">Aksi</th>
                 </tr>
@@ -118,14 +119,14 @@
 
                     {{-- Area --}}
                     <td class="py-sm px-md text-secondary">
-                        {{ $schedule->area?->area_name ?? '-' }}
+                        {{ $schedule->area_names }}
                     </td>
 
                     {{-- Shift Badge --}}
                     <td class="py-sm px-md">
-                        @if($schedule->shift)
+                        @if($schedule->shiftMaster)
                             <span class="inline-flex items-center gap-xs px-2 py-1 bg-primary/10 text-primary text-label-md font-label-md rounded-full border border-primary/20">
-                                <span class="material-symbols-outlined text-[14px]">schedule</span> {{ $schedule->shift->shift_name }}
+                                <span class="material-symbols-outlined text-[14px]">schedule</span> {{ $schedule->shiftMaster->shift_name }}
                             </span>
                         @else
                             <span class="text-secondary">-</span>
@@ -137,6 +138,14 @@
                         {{ \Carbon\Carbon::parse($schedule->start_time)->format('H:i') }}
                         &ndash;
                         {{ \Carbon\Carbon::parse($schedule->end_time)->format('H:i') }}
+                    </td>
+
+                    {{-- Hari --}}
+                    <td class="py-sm px-md">
+                        <span class="inline-flex max-w-[220px] items-center gap-xs rounded-full border px-2 py-1 text-label-md font-label-md {{ $schedule->days->isEmpty() ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-amber-200 bg-amber-50 text-amber-700' }}">
+                            <span class="material-symbols-outlined text-[14px]">calendar_month</span>
+                            <span class="truncate">{{ $schedule->days_label }}</span>
+                        </span>
                     </td>
 
                     {{-- Jumlah Checkpoint --}}
@@ -184,7 +193,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" class="py-xl px-md text-center text-secondary">
+                    <td colspan="7" class="py-xl px-md text-center text-secondary">
                         <div class="flex flex-col items-center gap-sm opacity-60">
                             <span class="material-symbols-outlined text-[48px]">calendar_month</span>
                             <p class="text-body-md font-medium">Belum ada jadwal patroli</p>
@@ -290,6 +299,10 @@
                     <p class="text-label-md text-secondary mb-[2px]">Status</p>
                     <p class="text-body-sm font-semibold text-on-surface" id="modalScheduleStatus">—</p>
                 </div>
+                <div class="bg-surface-container-low border border-outline-variant rounded-lg p-sm col-span-2">
+                    <p class="text-label-md text-secondary mb-[2px]">Hari Patroli</p>
+                    <p class="text-body-sm font-semibold text-on-surface" id="modalScheduleDays">—</p>
+                </div>
                 <div class="bg-surface-container-low border border-outline-variant rounded-lg p-sm">
                     <p class="text-label-md text-secondary mb-[2px]">Jumlah Checkpoint</p>
                     <p class="text-body-sm font-semibold text-on-surface" id="modalScheduleCount">—</p>
@@ -324,12 +337,13 @@
         return [
             'id'          => $schedule->id,
             'name'        => $schedule->schedule_name,
-            'area'        => $schedule->area?->area_name ?? '-',
-            'shift'       => $schedule->shift?->shift_name ?? '-',
+            'area'        => $schedule->area_names,
+            'shift'       => $schedule->shiftMaster?->shift_name ?? '-',
             'round'       => $schedule->round_number,
             'start_time'  => \Carbon\Carbon::parse($schedule->start_time)->format('H:i'),
             'end_time'    => \Carbon\Carbon::parse($schedule->end_time)->format('H:i'),
             'status'      => $statusLabels[$schedule->status] ?? ucfirst((string) $schedule->status),
+            'days'        => $schedule->days_label,
             'checkpoints' => $schedule->checkpoints->values()->map(fn ($cp, $index) => [
                 'sequence' => $cp->pivot->sequence_number ?? ($index + 1),
                 'name'     => $cp->checkpoint_name,
@@ -350,6 +364,7 @@
         document.getElementById('modalScheduleRound').textContent = detail.round ? `Putaran ke-${detail.round}` : '-';
         document.getElementById('modalScheduleTime').textContent = `${detail.start_time} – ${detail.end_time}`;
         document.getElementById('modalScheduleStatus').textContent = detail.status;
+        document.getElementById('modalScheduleDays').textContent = detail.days;
         document.getElementById('modalScheduleCount').textContent = `${detail.checkpoints.length} Titik`;
 
         const list = document.getElementById('modalCheckpointList');

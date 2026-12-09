@@ -16,6 +16,7 @@ class Checkpoint extends Model
     protected $fillable = [
         'area_id',
         'checkpoint_name',
+        'barcode',
         'photo',
         'status',
         'description',
@@ -42,8 +43,8 @@ class Checkpoint extends Model
             'checkpoint_id',
             'patrol_schedule_id'
         )
-        ->withPivot('sequence_number')
-        ->orderByPivot('sequence_number', 'asc')
-        ->withTimestamps();
+            ->withPivot('sequence_number')
+            ->orderByPivot('sequence_number', 'asc')
+            ->withTimestamps();
     }
 }

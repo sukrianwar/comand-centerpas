@@ -35,39 +35,20 @@
 
                 <div class="space-y-md">
 
-                    {{-- Nama Jadwal (otomatis) --}}
+                    {{-- Nama Jadwal (manual) --}}
                     <div>
-                        <span class="block text-body-sm font-semibold text-on-surface mb-xs">
-                            Nama Jadwal / Rute <span class="text-secondary font-normal">(otomatis)</span>
-                        </span>
-                        <div class="flex items-start gap-sm bg-primary/5 border border-primary/20 rounded-xl py-xs px-sm text-body-sm">
-                            <span class="material-symbols-outlined text-[18px] text-primary mt-0.5">auto_awesome</span>
-                            <div>
-                                <p class="font-semibold text-on-surface" x-text="generatedName || 'Lengkapi area, shift, dan putaran'"></p>
-                                <p class="text-label-md text-secondary mt-0.5">Dibuat otomatis dari area, shift, dan putaran.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Area --}}
-                    <div>
-                        <label for="area_id" class="block text-body-sm font-semibold text-on-surface mb-xs">
-                            Area <span class="text-red-500">*</span>
+                        <label for="schedule_name" class="block text-body-sm font-semibold text-on-surface mb-xs">
+                            Nama Jadwal / Rute <span class="text-red-500">*</span>
                         </label>
-                        <select id="area_id" name="area_id"
-                                x-model="selectedAreaId"
-                                class="w-full bg-surface-container-low border rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all
-                                       @error('area_id') border-red-400 focus:border-red-500
-                                       @else border-outline-variant focus:border-primary @enderror">
-                            <option value="">-- Pilih Area --</option>
-                            @foreach($areas as $area)
-                                <option value="{{ $area->id }}"
-                                        @selected(old('area_id', $patrolSchedule->area_id) == $area->id)>
-                                    {{ $area->area_name }}
-                                </option>
-                            @endforeach
-                        </select>
-                        <x-input-error :messages="$errors->get('area_id')" class="mt-xs" />
+                        <input type="text" id="schedule_name" name="schedule_name"
+                               value="{{ old('schedule_name', $patrolSchedule->schedule_name) }}"
+                               maxlength="150" required
+                               placeholder="Contoh: Patroli Malam Area Parkir"
+                               autocomplete="off"
+                               class="w-full bg-surface-container-low border rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all
+                                      @error('schedule_name') border-red-400 focus:border-red-500
+                                      @else border-outline-variant focus:border-primary @enderror">
+                        <x-input-error :messages="$errors->get('schedule_name')" class="mt-xs" />
                     </div>
 
                     {{-- Shift (dari master shift) --}}
@@ -90,6 +71,52 @@
                         </select>
                         <p class="text-label-md text-secondary mt-xs">Mengubah shift akan mengisi jam mulai &amp; selesai otomatis (masih bisa diubah).</p>
                         <x-input-error :messages="$errors->get('shift_id')" class="mt-xs" />
+                    </div>
+
+                    {{-- Hari Patroli --}}
+                    <div>
+                        <label class="block text-body-sm font-semibold text-on-surface mb-xs">
+                            Hari Patroli <span class="text-red-500">*</span>
+                        </label>
+                        <input type="hidden" name="repeat_type" :value="repeatType">
+
+                        <div class="grid grid-cols-2 gap-sm">
+                            <label class="cursor-pointer">
+                                <input type="radio" value="daily" x-model="repeatType" class="sr-only peer">
+                                <div class="rounded-xl border-2 px-md py-sm text-center transition-all peer-checked:border-primary peer-checked:bg-primary-container peer-checked:text-on-primary border-outline-variant text-secondary">
+                                    <span class="block text-body-sm font-bold">Setiap Hari</span>
+                                    <span class="text-label-md opacity-75">Termasuk Sabtu &amp; Minggu</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" value="custom" x-model="repeatType" class="sr-only peer">
+                                <div class="rounded-xl border-2 px-md py-sm text-center transition-all peer-checked:border-primary peer-checked:bg-primary-container peer-checked:text-on-primary border-outline-variant text-secondary">
+                                    <span class="block text-body-sm font-bold">Pilih Hari</span>
+                                    <span class="text-label-md opacity-75">Hari tertentu saja</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div x-show="repeatType === 'custom'" x-cloak class="mt-sm">
+                            <div class="flex flex-wrap gap-xs">
+                                @foreach(\App\Models\PatrolSchedule::DAYS as $dayValue => $dayLabel)
+                                    <label class="cursor-pointer">
+                                        <input type="checkbox" name="days[]" value="{{ $dayValue }}" x-model="selectedDays" class="sr-only peer">
+                                        <span class="inline-flex rounded-xl border-2 border-outline-variant px-sm py-1.5 text-label-md font-semibold text-secondary transition-all peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary">
+                                            {{ $dayLabel }}
+                                        </span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <p class="mt-xs text-label-md text-secondary">Pilih minimal satu hari patroli.</p>
+                        </div>
+
+                        <p x-show="repeatType === 'daily'" class="mt-sm rounded-xl border border-sky-200 bg-sky-50 p-sm text-label-md text-sky-700">
+                            Jadwal berlaku setiap hari, termasuk Sabtu dan Minggu.
+                        </p>
+
+                        <x-input-error :messages="$errors->get('repeat_type')" class="mt-xs" />
+                        <x-input-error :messages="$errors->get('days')" class="mt-xs" />
                     </div>
 
                     {{-- Urutan Putaran --}}
@@ -172,22 +199,64 @@
                 </div>
             </div>
 
+            {{-- Card: Urutan Rute --}}
+            <div class="soft-card p-lg" x-show="selectedCheckpoints.length > 0" x-cloak>
+                <h3 class="text-headline-md font-headline-md text-on-surface mb-sm flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-[22px] text-primary">route</span>
+                    Urutan Rute
+                </h3>
+                <p class="text-label-md text-secondary mb-md">Atur urutan checkpoint dengan tombol panah. Urutan ini menjadi rute patroli petugas.</p>
+                <div class="space-y-xs">
+                    <template x-for="(cp, index) in selectedCheckpoints" :key="cp.id">
+                        <div class="flex items-center gap-sm bg-surface-container-low border border-outline-variant rounded-xl px-sm py-xs group">
+                            <input type="hidden" :name="`checkpoints[${index}]`" :value="cp.id">
+                            <span class="w-5 h-5 rounded-full bg-primary text-on-primary text-[10px] font-bold flex items-center justify-center flex-shrink-0"
+                                  x-text="index + 1"></span>
+                            <span class="text-body-sm font-medium text-on-surface flex-1 truncate" x-text="cp.name"></span>
+                            <div class="flex flex-col gap-[2px] opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button type="button" @click="moveUp(index)"
+                                        :disabled="index === 0"
+                                        class="p-[2px] rounded text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+                                    <span class="material-symbols-outlined text-[14px]">arrow_drop_up</span>
+                                </button>
+                                <button type="button" @click="moveDown(index)"
+                                        :disabled="index === selectedCheckpoints.length - 1"
+                                        class="p-[2px] rounded text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+                                    <span class="material-symbols-outlined text-[14px]">arrow_drop_down</span>
+                                </button>
+                            </div>
+                            <button type="button" @click="removeCheckpoint(cp.id)"
+                                    class="p-xs text-red-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors flex-shrink-0">
+                                <span class="material-symbols-outlined text-[14px]">close</span>
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
         </div>
 
-        {{-- ─── Kolom Kanan: Pemilihan Checkpoint ────────────────────────── --}}
+        {{-- ─── Kolom Kanan: Pemilihan Area & Checkpoint ─────────────────── --}}
         <div class="lg:col-span-1">
             <div class="soft-card overflow-hidden sticky top-[80px]">
 
                 <div class="p-md border-b border-outline-variant bg-surface-bright flex items-center justify-between">
                     <div>
-                        <h3 class="text-headline-md font-headline-md text-on-surface">Pilih Checkpoint</h3>
+                        <h3 class="text-headline-md font-headline-md text-on-surface">Pilih Area</h3>
                         <p class="text-label-md text-secondary mt-xs">
-                            <span x-text="selectedCheckpoints.length">0</span> dipilih &bull; Drag untuk atur urutan
+                            <span x-text="selectedCheckpoints.length">0</span> checkpoint dipilih
                         </p>
                     </div>
                     <span class="material-symbols-outlined text-[22px] text-primary">pin_drop</span>
                 </div>
 
+                {{-- Error global untuk area & checkpoints --}}
+                @error('area_ids')
+                <div class="mx-md mt-md p-sm bg-red-50 border border-red-200 rounded-xl text-red-700 text-body-sm flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-[16px]">error</span>
+                    {{ $message }}
+                </div>
+                @enderror
                 @error('checkpoints')
                 <div class="mx-md mt-md p-sm bg-red-50 border border-red-200 rounded-xl text-red-700 text-body-sm flex items-center gap-xs">
                     <span class="material-symbols-outlined text-[16px]">error</span>
@@ -195,40 +264,68 @@
                 </div>
                 @enderror
 
-                {{-- Panel Urutan Rute --}}
-                <div class="p-md border-b border-outline-variant" x-show="selectedCheckpoints.length > 0">
-                    <p class="text-label-md font-semibold text-on-surface mb-sm uppercase tracking-wide">Urutan Rute</p>
-                    <div class="space-y-xs">
-                        <template x-for="(cp, index) in selectedCheckpoints" :key="cp.id">
-                            <div class="flex items-center gap-sm bg-surface-container-low border border-outline-variant rounded-xl px-sm py-xs group">
-                                <input type="hidden" :name="`checkpoints[${index}]`" :value="cp.id">
-                                <span class="w-5 h-5 rounded-full bg-primary text-on-primary text-[10px] font-bold flex items-center justify-center flex-shrink-0"
-                                      x-text="index + 1"></span>
-                                <span class="text-body-sm font-medium text-on-surface flex-1 truncate" x-text="cp.name"></span>
-                                <div class="flex flex-col gap-[2px] opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button type="button" @click="moveUp(index)"
-                                            :disabled="index === 0"
-                                            class="p-[2px] rounded text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
-                                        <span class="material-symbols-outlined text-[14px]">arrow_drop_up</span>
-                                    </button>
-                                    <button type="button" @click="moveDown(index)"
-                                            :disabled="index === selectedCheckpoints.length - 1"
-                                            class="p-[2px] rounded text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
-                                        <span class="material-symbols-outlined text-[14px]">arrow_drop_down</span>
-                                    </button>
-                                </div>
-                                <button type="button" @click="removeCheckpoint(cp.id)"
-                                        class="p-xs text-red-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors flex-shrink-0">
-                                    <span class="material-symbols-outlined text-[14px]">close</span>
-                                </button>
+                {{-- Pilih Area (bisa lebih dari satu) --}}
+                <div class="p-md border-b border-outline-variant">
+                    <p class="text-label-md font-semibold text-on-surface mb-sm uppercase tracking-wide">Area Patroli</p>
+
+                    <label class="mb-sm flex cursor-pointer items-center gap-xs text-label-md font-semibold text-secondary">
+                        <input type="checkbox"
+                               class="h-4 w-4 rounded border-outline text-primary focus:ring-primary/20"
+                               :checked="allAreasSelected"
+                               @change="toggleAllAreas($event.target.checked)"
+                               x-effect="$el.indeterminate = selectedAreaIds.length > 0 && !allAreasSelected">
+                        Pilih semua area
+                    </label>
+
+                    <div class="space-y-xs max-h-[220px] overflow-y-auto pr-xs">
+                        @forelse($areas as $area)
+                        <label class="flex items-center gap-sm p-sm rounded-xl border transition-all cursor-pointer"
+                               :class="selectedAreaIds.includes('{{ $area->id }}')
+                                   ? 'bg-primary/8 border-primary/30'
+                                   : 'border-outline-variant hover:bg-surface-container-low hover:border-outline'">
+                            <input type="checkbox" name="area_ids[]" value="{{ $area->id }}"
+                                   :checked="selectedAreaIds.includes('{{ $area->id }}')"
+                                   @change="toggleArea('{{ $area->id }}', $event.target.checked)"
+                                   class="peer sr-only">
+                            <div class="w-4 h-4 rounded border-2 flex-shrink-0 flex items-center justify-center transition-all"
+                                 :class="selectedAreaIds.includes('{{ $area->id }}') ? 'bg-primary border-primary' : 'border-outline'">
+                                <span class="material-symbols-outlined text-[12px] text-white" x-show="selectedAreaIds.includes('{{ $area->id }}')">check</span>
                             </div>
-                        </template>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-body-sm font-medium text-on-surface truncate">{{ $area->area_name }}</p>
+                                <p class="text-label-md text-secondary">{{ $checkpoints->where('area_id', $area->id)->count() }} checkpoint aktif</p>
+                            </div>
+                        </label>
+                        @empty
+                        <div class="text-center py-lg text-secondary text-body-sm opacity-60">
+                            <span class="material-symbols-outlined text-[32px] block mb-xs">wrong_location</span>
+                            Belum ada area
+                        </div>
+                        @endforelse
+                    </div>
+                    <p class="mt-sm text-label-md text-secondary">Boleh pilih lebih dari satu area (tipe patroli harus sama).</p>
+                </div>
+
+                {{-- Belum pilih area --}}
+                <div class="p-md" x-show="selectedAreaIds.length === 0" x-cloak>
+                    <div class="rounded-xl border border-dashed border-outline-variant bg-surface-container-low p-md text-center text-body-sm text-secondary">
+                        <span class="material-symbols-outlined text-[28px] block mb-xs opacity-60">touch_app</span>
+                        Pilih area terlebih dahulu untuk menampilkan checkpoint.
                     </div>
                 </div>
 
-                {{-- Daftar checkpoint tersedia --}}
-                <div class="p-md">
-                    <p class="text-label-md font-semibold text-on-surface mb-sm uppercase tracking-wide">Semua Checkpoint Aktif</p>
+                {{-- Daftar checkpoint pada area terpilih --}}
+                <div class="p-md" x-show="selectedAreaIds.length > 0" x-cloak>
+                    <p class="text-label-md font-semibold text-on-surface mb-sm uppercase tracking-wide">Checkpoint di Area Terpilih</p>
+
+                    <label class="mb-sm flex cursor-pointer items-center gap-xs text-label-md font-semibold text-secondary">
+                        <input type="checkbox"
+                               class="h-4 w-4 rounded border-outline text-primary focus:ring-primary/20"
+                               :checked="allCheckpointsSelected"
+                               @change="toggleAllCheckpoints($event.target.checked)"
+                               x-effect="$el.indeterminate = selectedCheckpoints.length > 0 && !allCheckpointsSelected">
+                        Pilih semua checkpoint di area terpilih
+                    </label>
 
                     <div class="relative mb-sm">
                         <span class="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-secondary text-[16px]">search</span>
@@ -237,11 +334,17 @@
                                class="w-full bg-surface-container-low border border-outline-variant rounded-xl py-xs pl-[30px] pr-sm text-body-sm text-on-surface outline-none focus:border-primary transition-all">
                     </div>
 
-                    <div class="space-y-xs max-h-[340px] overflow-y-auto pr-xs">
+                    <div x-show="availableCheckpointCount === 0" x-cloak class="text-center py-lg text-secondary text-body-sm opacity-60">
+                        <span class="material-symbols-outlined text-[32px] block mb-xs">location_off</span>
+                        Area ini belum memiliki checkpoint aktif.
+                    </div>
+
+                    <div class="space-y-xs max-h-[340px] overflow-y-auto pr-xs" x-show="availableCheckpointCount > 0">
                         @forelse($checkpoints as $checkpoint)
                         <div data-checkpoint-id="{{ $checkpoint->id }}"
                              data-checkpoint-name="{{ $checkpoint->checkpoint_name }}"
-                             x-show="checkpointFilter('{{ addslashes($checkpoint->checkpoint_name) }}')"
+                             data-area-id="{{ $checkpoint->area_id }}"
+                             x-show="selectedAreaIds.includes('{{ $checkpoint->area_id }}') && checkpointFilter('{{ addslashes($checkpoint->checkpoint_name) }}')"
                              class="flex items-center gap-sm p-sm rounded-xl border transition-all cursor-pointer"
                              :class="isSelected({{ $checkpoint->id }})
                                 ? 'bg-primary/8 border-primary/30 opacity-60'
@@ -274,7 +377,7 @@
                 {{-- Tombol Submit & Batal --}}
                 <div class="p-md border-t border-outline-variant bg-surface-bright flex flex-col gap-sm">
                     <button type="submit"
-                            :disabled="selectedCheckpoints.length === 0"
+                            :disabled="selectedAreaIds.length === 0 || selectedCheckpoints.length === 0"
                             class="w-full flex items-center justify-center gap-sm py-sm px-md rounded-xl text-body-sm font-bold transition-all
                                    bg-primary text-on-primary hover:opacity-90 active:scale-95
                                    disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100">
@@ -285,7 +388,10 @@
                        class="w-full flex items-center justify-center gap-sm py-sm px-md rounded-xl text-body-sm font-medium border border-outline-variant text-secondary hover:bg-surface-container transition-colors text-center">
                         Batal
                     </a>
-                    <p class="text-label-md text-secondary text-center" x-show="selectedCheckpoints.length === 0">
+                    <p class="text-label-md text-secondary text-center" x-show="selectedAreaIds.length === 0" x-cloak>
+                        Pilih area terlebih dahulu.
+                    </p>
+                    <p class="text-label-md text-secondary text-center" x-show="selectedAreaIds.length > 0 && selectedCheckpoints.length === 0" x-cloak>
                         ⚠️ Pilih minimal 1 checkpoint untuk melanjutkan.
                     </p>
                 </div>
@@ -304,10 +410,15 @@
         'end_time'   => \Carbon\Carbon::parse($s->end_time)->format('H:i'),
     ])->values();
 
-    $areaOptions = $areas->map(fn ($a) => [
-        'id'   => $a->id,
-        'name' => $a->area_name,
+    $checkpointCounts = $checkpoints->groupBy('area_id')->map(fn ($group) => $group->count());
+
+    $checkpointOptions = $checkpoints->map(fn ($checkpoint) => [
+        'id'      => (int) $checkpoint->id,
+        'name'    => $checkpoint->checkpoint_name,
+        'area_id' => (string) $checkpoint->area_id,
     ])->values();
+
+    $areaIds = $areas->pluck('id')->map(fn ($id) => (string) $id)->values();
 
     $savedCheckpoints = $patrolSchedule->checkpoints->map(fn ($cp) => [
         'id'   => $cp->id,
@@ -323,22 +434,37 @@
 function patrolFormEdit() {
     return {
         selectedShiftId: '{{ old('shift_id', $patrolSchedule->shift_id) }}',
-        selectedAreaId: '{{ old('area_id', $patrolSchedule->area_id) }}',
+        selectedAreaIds: @json(array_map('strval', (array) old('area_ids', $selectedAreaIds))),
         selectedRound: '{{ old('round_number', $patrolSchedule->round_number) }}',
+        repeatType: '{{ old('repeat_type', $patrolSchedule->days->isEmpty() ? 'daily' : 'custom') }}',
+        selectedDays: @json(array_map('strval', old('days', $patrolSchedule->days->pluck('day_of_week')->all()))),
         shifts: @json($shiftOptions),
-        areas: @json($areaOptions),
+        checkpointCounts: @json($checkpointCounts),
+        checkpointOptions: @json($checkpointOptions),
+        areaIds: @json($areaIds),
         selectedCheckpoints: @json($selectedCheckpointsData),
         checkpointSearch: '',
 
-        get generatedName() {
-            const area  = this.areas.find(a => String(a.id) === String(this.selectedAreaId));
-            const shift = this.shifts.find(s => String(s.id) === String(this.selectedShiftId));
+        get allAreasSelected() {
+            return this.areaIds.length > 0
+                && this.areaIds.every(areaId => this.selectedAreaIds.includes(areaId));
+        },
 
-            if (!area || !shift || !this.selectedRound) {
-                return '';
-            }
+        get selectableCheckpoints() {
+            return this.checkpointOptions.filter(cp => this.selectedAreaIds.includes(cp.area_id));
+        },
 
-            return `${area.name} - Shift ${shift.name} - Putaran ${this.selectedRound}`;
+        get allCheckpointsSelected() {
+            const selectable = this.selectableCheckpoints;
+
+            return selectable.length > 0
+                && selectable.every(cp => this.isSelected(cp.id));
+        },
+
+        get availableCheckpointCount() {
+            return Object.entries(this.checkpointCounts)
+                .filter(([areaId]) => this.selectedAreaIds.includes(String(areaId)))
+                .reduce((total, [, count]) => total + count, 0);
         },
 
         init() {
@@ -360,6 +486,47 @@ function patrolFormEdit() {
 
             if (force || !startEl.value) startEl.value = shift.start_time;
             if (force || !endEl.value)   endEl.value   = shift.end_time;
+        },
+
+        toggleAllAreas(checked) {
+            this.selectedAreaIds = checked ? [...this.areaIds] : [];
+
+            if (!checked) {
+                this.pruneCheckpoints();
+            }
+        },
+
+        toggleAllCheckpoints(checked) {
+            if (checked) {
+                this.selectableCheckpoints.forEach(cp => this.addCheckpoint(cp.id, cp.name));
+
+                return;
+            }
+
+            const selectableIds = this.selectableCheckpoints.map(cp => cp.id);
+
+            this.selectedCheckpoints = this.selectedCheckpoints.filter(cp => !selectableIds.includes(cp.id));
+        },
+
+        toggleArea(id, checked) {
+            id = String(id ?? '');
+
+            if (checked) {
+                if (!this.selectedAreaIds.includes(id)) {
+                    this.selectedAreaIds.push(id);
+                }
+            } else {
+                this.selectedAreaIds = this.selectedAreaIds.filter(areaId => areaId !== id);
+                this.pruneCheckpoints();
+            }
+        },
+
+        pruneCheckpoints() {
+            this.selectedCheckpoints = this.selectedCheckpoints.filter(cp => {
+                const el = document.querySelector(`[data-checkpoint-id="${cp.id}"]`);
+
+                return el ? this.selectedAreaIds.includes(el.dataset.areaId) : false;
+            });
         },
 
         addCheckpoint(id, name) {
@@ -398,6 +565,16 @@ function patrolFormEdit() {
         },
 
         handleSubmit(e) {
+            if (this.selectedAreaIds.length === 0) {
+                alert('Pilih minimal satu area patroli.');
+                return;
+            }
+
+            if (this.repeatType === 'custom' && this.selectedDays.length === 0) {
+                alert('Pilih minimal satu hari patroli.');
+                return;
+            }
+
             if (this.selectedCheckpoints.length === 0) {
                 alert('Minimal 1 checkpoint harus dipilih.');
                 return;

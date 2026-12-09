@@ -89,4 +89,24 @@ class User extends Authenticatable
     {
         return $this->hasRole('Super Admin', 'Admin', 'Supervisor');
     }
+
+    /**
+     * Hanya Super Admin dan Admin yang boleh mengelola akun pengguna.
+     */
+    public function canManageUsers(): bool
+    {
+        return $this->hasRole('Super Admin', 'Admin');
+    }
+
+    /**
+     * Admin tidak boleh mengelola akun Super Admin.
+     */
+    public function canManageUser(User $target): bool
+    {
+        if (! $this->canManageUsers()) {
+            return false;
+        }
+
+        return $this->isSuperAdmin() || ! $target->isSuperAdmin();
+    }
 }

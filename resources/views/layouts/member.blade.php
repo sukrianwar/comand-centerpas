@@ -132,8 +132,8 @@
                     <span class="text-body-lg">Patroli</span>
                 </a>
                 
-                <a href="{{ route('member.riwayat') }}" class="flex items-center gap-md px-md py-sm rounded-xl transition-all {{ request()->routeIs('member.riwayat') ? 'bg-primary text-on-primary font-bold shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' }}">
-                    <span class="material-symbols-outlined text-[26px]" @if(request()->routeIs('member.riwayat')) style="font-variation-settings: 'FILL' 1;" @endif>history</span>
+                <a href="{{ route('member.riwayat') }}" class="flex items-center gap-md px-md py-sm rounded-xl transition-all {{ request()->routeIs('member.riwayat*') ? 'bg-primary text-on-primary font-bold shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' }}">
+                    <span class="material-symbols-outlined text-[26px]" @if(request()->routeIs('member.riwayat*')) style="font-variation-settings: 'FILL' 1;" @endif>history</span>
                     <span class="text-body-lg">Riwayat</span>
                 </a>
                 
@@ -169,7 +169,7 @@
                     <h2 class="text-title-lg font-bold text-on-surface hidden lg:block">
                         @if(request()->routeIs('member.dashboard')) Beranda
                         @elseif(request()->routeIs('member.patrol')) Patroli
-                        @elseif(request()->routeIs('member.riwayat')) Riwayat
+                        @elseif(request()->routeIs('member.riwayat*')) Riwayat
                         @elseif(request()->routeIs('member.profile')) Profil
                         @else Member Area
                         @endif

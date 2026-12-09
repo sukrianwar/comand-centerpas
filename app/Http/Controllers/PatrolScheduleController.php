@@ -10,8 +10,9 @@ use App\Models\PatrolSchedule;
 use App\Models\Shift;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class PatrolScheduleController extends Controller
 {
@@ -22,13 +23,17 @@ class PatrolScheduleController extends Controller
     {
         Gate::authorize('viewAny', PatrolSchedule::class);
 
-        $query = PatrolSchedule::with(['area', 'shift', 'checkpoints'])
+        $query = PatrolSchedule::with(['area', 'areas', 'shiftMaster', 'checkpoints', 'days'])
             ->orderBy('created_at', 'desc')
             ->orderBy('start_time', 'asc');
 
-        // ── Filter berdasarkan area ──────────────────────────────────────────
+        // ── Filter berdasarkan area (area utama atau area tambahan) ─────────
         if ($request->filled('area_id')) {
-            $query->where('area_id', $request->area_id);
+            $areaId = $request->area_id;
+            $query->where(function ($q) use ($areaId) {
+                $q->where('area_id', $areaId)
+                    ->orWhereHas('areas', fn ($areaQuery) => $areaQuery->whereKey($areaId));
+            });
         }
 
         // ── Filter berdasarkan shift ─────────────────────────────────────────
@@ -46,7 +51,8 @@ class PatrolScheduleController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('schedule_name', 'like', "%{$search}%")
-                  ->orWhereHas('area', fn ($q) => $q->where('area_name', 'like', "%{$search}%"));
+                    ->orWhereHas('area', fn ($areaQuery) => $areaQuery->where('area_name', 'like', "%{$search}%"))
+                    ->orWhereHas('areas', fn ($areaQuery) => $areaQuery->where('area_name', 'like', "%{$search}%"));
             });
         }
 
@@ -55,7 +61,7 @@ class PatrolScheduleController extends Controller
 
         // ── Statistik card (query terpisah agar tidak terpengaruh filter) ───
         $stats = [
-            'total'  => PatrolSchedule::count(),
+            'total' => PatrolSchedule::count(),
         ];
         $shiftStats = Shift::withCount('patrolSchedules')
             ->orderBy('start_time')
@@ -75,14 +81,14 @@ class PatrolScheduleController extends Controller
     {
         Gate::authorize('create', PatrolSchedule::class);
 
-        $areas       = Area::orderBy('area_name')->get(['id', 'area_name', 'area_code']);
+        $areas = Area::orderBy('area_name')->get(['id', 'area_name', 'area_code']);
         $checkpoints = Checkpoint::where('status', 'active')
-                                 ->with('area:id,area_name')
-                                 ->orderBy('checkpoint_name')
-                                 ->get(['id', 'checkpoint_name', 'area_id']);
-        $shifts      = Shift::active()
-                                 ->orderBy('start_time')
-                                 ->get(['id', 'shift_name', 'start_time', 'end_time']);
+            ->with('area:id,area_name')
+            ->orderBy('checkpoint_name')
+            ->get(['id', 'checkpoint_name', 'area_id']);
+        $shifts = Shift::active()
+            ->orderBy('start_time')
+            ->get(['id', 'shift_name', 'start_time', 'end_time']);
 
         return view('patrol-schedules.create', compact('areas', 'checkpoints', 'shifts'));
     }
@@ -94,21 +100,27 @@ class PatrolScheduleController extends Controller
     {
         Gate::authorize('create', PatrolSchedule::class);
 
-        $data = $request->safe()->except('checkpoints');
-        $data['schedule_name'] = $this->buildScheduleName(
-            $data['area_id'],
-            $data['shift_id'],
-            $data['round_number']
-        );
+        $data = $request->safe()->except(['checkpoints', 'repeat_type', 'days', 'area_ids']);
+        $data['area_id'] = (int) $request->input('area_ids')[0];
 
-        $schedule = PatrolSchedule::create($data);
+        $days = $request->input('repeat_type') === 'custom'
+            ? (array) $request->input('days', [])
+            : [];
 
-        // Sync relasi checkpoints ke pivot dengan sequence_number berurutan
-        $checkpointSync = [];
-        foreach ($request->checkpoints as $sequence => $checkpointId) {
-            $checkpointSync[$checkpointId] = ['sequence_number' => $sequence + 1];
-        }
-        $schedule->checkpoints()->sync($checkpointSync);
+        $schedule = DB::transaction(function () use ($data, $days, $request) {
+            $schedule = PatrolSchedule::create($data);
+
+            $schedule->areas()->sync($request->input('area_ids', []));
+
+            $checkpointSync = [];
+            foreach ($request->checkpoints as $sequence => $checkpointId) {
+                $checkpointSync[$checkpointId] = ['sequence_number' => $sequence + 1];
+            }
+            $schedule->checkpoints()->sync($checkpointSync);
+            $this->syncDays($schedule, $days);
+
+            return $schedule;
+        });
 
         return redirect()
             ->route('patrol-schedules.index')
@@ -121,6 +133,7 @@ class PatrolScheduleController extends Controller
     public function show(PatrolSchedule $patrolSchedule): RedirectResponse
     {
         Gate::authorize('view', $patrolSchedule);
+
         return redirect()->route('patrol-schedules.edit', $patrolSchedule);
     }
 
@@ -132,19 +145,19 @@ class PatrolScheduleController extends Controller
         Gate::authorize('update', $patrolSchedule);
 
         // Load relasi yang dibutuhkan form edit (termasuk pivot sequence_number)
-        $patrolSchedule->load(['area', 'checkpoints']);
+        $patrolSchedule->load(['area', 'areas', 'checkpoints', 'days']);
 
-        $areas       = Area::orderBy('area_name')->get(['id', 'area_name', 'area_code']);
+        $areas = Area::orderBy('area_name')->get(['id', 'area_name', 'area_code']);
         $checkpoints = Checkpoint::where('status', 'active')
-                                 ->with('area:id,area_name')
-                                 ->orderBy('checkpoint_name')
-                                 ->get(['id', 'checkpoint_name', 'area_id']);
+            ->with('area:id,area_name')
+            ->orderBy('checkpoint_name')
+            ->get(['id', 'checkpoint_name', 'area_id']);
 
         // Tampilkan shift aktif + shift yang sedang dipakai jadwal ini
         // (agar jadwal lama yang shift-nya nonaktif tetap bisa disimpan).
         $shifts = Shift::where(function ($q) use ($patrolSchedule) {
             $q->where('status', 'active')
-              ->orWhere('id', $patrolSchedule->shift_id);
+                ->orWhere('id', $patrolSchedule->shift_id);
         })
             ->orderBy('start_time')
             ->get(['id', 'shift_name', 'start_time', 'end_time', 'status']);
@@ -152,12 +165,17 @@ class PatrolScheduleController extends Controller
         // ID checkpoint yang sudah dipilih (untuk pre-select di form)
         $selectedCheckpoints = $patrolSchedule->checkpoints->pluck('id')->toArray();
 
+        // ID area yang sudah dipilih (fallback ke area utama untuk data lama)
+        $selectedAreaIds = $patrolSchedule->areas->pluck('id')->values()->all()
+            ?: array_filter([$patrolSchedule->area_id]);
+
         return view('patrol-schedules.edit', compact(
             'patrolSchedule',
             'areas',
             'checkpoints',
             'shifts',
-            'selectedCheckpoints'
+            'selectedCheckpoints',
+            'selectedAreaIds'
         ));
     }
 
@@ -168,21 +186,25 @@ class PatrolScheduleController extends Controller
     {
         Gate::authorize('update', $patrolSchedule);
 
-        $data = $request->safe()->except('checkpoints');
-        $data['schedule_name'] = $this->buildScheduleName(
-            $data['area_id'],
-            $data['shift_id'],
-            $data['round_number']
-        );
+        $data = $request->safe()->except(['checkpoints', 'repeat_type', 'days', 'area_ids']);
+        $data['area_id'] = (int) $request->input('area_ids')[0];
 
-        $patrolSchedule->update($data);
+        $days = $request->input('repeat_type') === 'custom'
+            ? (array) $request->input('days', [])
+            : [];
 
-        // Sync ulang relasi checkpoints dengan sequence_number baru
-        $checkpointSync = [];
-        foreach ($request->checkpoints as $sequence => $checkpointId) {
-            $checkpointSync[$checkpointId] = ['sequence_number' => $sequence + 1];
-        }
-        $patrolSchedule->checkpoints()->sync($checkpointSync);
+        DB::transaction(function () use ($data, $days, $patrolSchedule, $request) {
+            $patrolSchedule->update($data);
+
+            $patrolSchedule->areas()->sync($request->input('area_ids', []));
+
+            $checkpointSync = [];
+            foreach ($request->checkpoints as $sequence => $checkpointId) {
+                $checkpointSync[$checkpointId] = ['sequence_number' => $sequence + 1];
+            }
+            $patrolSchedule->checkpoints()->sync($checkpointSync);
+            $this->syncDays($patrolSchedule, $days);
+        });
 
         return redirect()
             ->route('patrol-schedules.index')
@@ -205,20 +227,23 @@ class PatrolScheduleController extends Controller
     }
 
     /**
-     * Nama jadwal dibuat otomatis dari area, shift, dan putaran.
+     * Simpan hari khusus jadwal. Kosong berarti setiap hari.
      */
-    private function buildScheduleName(int|string $areaId, int|string $shiftId, int|string $roundNumber): string
+    private function syncDays(PatrolSchedule $schedule, array $days): void
     {
-        $area  = Area::find($areaId);
-        $shift = Shift::find($shiftId);
+        $schedule->days()->delete();
 
-        $name = sprintf(
-            '%s - Shift %s - Putaran %s',
-            $area?->area_name ?? 'Area',
-            $shift?->shift_name ?? 'Shift',
-            $roundNumber
-        );
+        $days = collect($days)
+            ->map(fn ($day) => (int) $day)
+            ->filter(fn (int $day) => isset(PatrolSchedule::DAYS[$day]))
+            ->unique()
+            ->sort()
+            ->values();
 
-        return mb_substr($name, 0, 150);
+        if ($days->isNotEmpty()) {
+            $schedule->days()->createMany(
+                $days->map(fn (int $day) => ['day_of_week' => $day])->all()
+            );
+        }
     }
 }

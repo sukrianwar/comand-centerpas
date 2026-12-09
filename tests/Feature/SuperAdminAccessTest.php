@@ -67,3 +67,16 @@ test('security guard cannot access command center', function () {
         ->get('/dashboard')
         ->assertRedirect(route('member.dashboard'));
 });
+
+test('system settings page and menu have been removed', function () {
+    $admin = makeUserWithRole('Admin');
+
+    $this->actingAs($admin)
+        ->get('/settings')
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertDontSee('System Settings');
+});

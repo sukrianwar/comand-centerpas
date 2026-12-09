@@ -42,7 +42,7 @@
             'coords'         => $i->latitude !== null && $i->longitude !== null
                 ? trim($i->latitude) . ', ' . trim($i->longitude)
                 : null,
-            'photo_url'      => $i->photo ? \Illuminate\Support\Facades\Storage::disk('public')->url($i->photo) : null,
+            'photo_url'      => $i->photo ? route('media.incident', $i) : null,
             'status_label'   => $st['label'],
             'status_class'   => $st['class'],
             'priority_label' => $pr['label'],

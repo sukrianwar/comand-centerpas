@@ -1,7 +1,7 @@
 <x-app-layout>
 
 <!-- Header Section -->
-<div class="flex flex-col md:flex-row md:items-end justify-between mb-xl gap-md">
+<div class="flex flex-col md:flex-row md:items-end justify-between mb-lg gap-md">
     <div>
         <p class="text-label-md font-label-md text-secondary uppercase tracking-widest mb-xs flex items-center gap-xs">
             <span class="relative flex h-2 w-2">
@@ -29,10 +29,56 @@
 </div>
 
 <!-- Stats Overview Bento Grid -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md mb-xl">
+<div x-data="{
+        cardModal: null,
+        cards: @js($cardModalData),
+        missedDate: @js($today),
+        missedLoading: false,
+        missedError: null,
+        missedInitialItems: @js($cardModalData['missed']['items']),
+        missedUrl: @js(route('dashboard.missed-checkpoints')),
+        openMissed() {
+            this.cardModal = 'missed';
+            this.missedDate = @js($today);
+            this.missedError = null;
+            this.cards.missed.items = this.missedInitialItems;
+        },
+        async loadMissed() {
+            this.missedLoading = true;
+            this.missedError = null;
+
+            try {
+                if (this.missedDate === @js($today)) {
+                    this.cards.missed.items = this.missedInitialItems;
+                    return;
+                }
+
+                const response = await fetch(`${this.missedUrl}?date=${encodeURIComponent(this.missedDate)}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Gagal memuat data.');
+                }
+
+                const data = await response.json();
+                this.cards.missed.items = data.items;
+            } catch (error) {
+                this.missedError = 'Gagal memuat checkpoint terlewat. Coba lagi.';
+            } finally {
+                this.missedLoading = false;
+            }
+        }
+     }"
+     @keydown.escape.window="cardModal = null">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-md mb-lg">
 
     <!-- Stat 1: Total Rute -->
-    <div class="soft-card soft-card-hover p-md flex flex-col justify-between">
+    <button type="button"
+            @click="cardModal = 'routes'"
+            title="Lihat daftar rute"
+            aria-haspopup="dialog"
+            class="soft-card soft-card-hover p-md flex flex-col justify-between text-left w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         <div class="flex justify-between items-start mb-md">
             <p class="text-body-sm font-body-sm text-secondary">Total Rute</p>
             <div class="bg-surface-container p-xs rounded-full">
@@ -43,12 +89,16 @@
             <p class="text-headline-lg font-headline-lg text-on-surface">{{ $totalRoutes }}</p>
             <p class="text-label-md font-label-md text-secondary mb-1">rute hari ini</p>
         </div>
-    </div>
+    </button>
 
-    <!-- Stat 2: Selesai Tepat Waktu -->
-    <div class="soft-card soft-card-hover p-md flex flex-col justify-between">
+    <!-- Stat 2: Selesai -->
+    <button type="button"
+            @click="cardModal = 'completed'"
+            title="Lihat daftar patroli selesai"
+            aria-haspopup="dialog"
+            class="soft-card soft-card-hover p-md flex flex-col justify-between text-left w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         <div class="flex justify-between items-start mb-md">
-            <p class="text-body-sm font-body-sm text-secondary">Selesai Tepat Waktu</p>
+            <p class="text-body-sm font-body-sm text-secondary">Selesai</p>
             <div class="bg-emerald-50 p-xs rounded-full">
                 <span class="material-symbols-outlined text-emerald-600 text-[20px]">check_circle</span>
             </div>
@@ -57,23 +107,45 @@
             <p class="text-headline-lg font-headline-lg text-on-surface">{{ $completedOnTime }}</p>
             <p class="text-label-md font-label-md text-emerald-600 font-bold mb-1">{{ $completionPercentage }}% dari total</p>
         </div>
-    </div>
+    </button>
 
-    <!-- Stat 3: Titik Terlewat -->
-    <div class="soft-card soft-card-hover border-l-4 border-l-amber-400 p-md flex flex-col justify-between">
+    <!-- Stat 3: Menunggu -->
+    <button type="button"
+            @click="cardModal = 'waiting'"
+            title="Lihat daftar checkpoint menunggu"
+            aria-haspopup="dialog"
+            class="soft-card soft-card-hover border-l-4 border-l-amber-400 p-md flex flex-col justify-between text-left w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         <div class="flex justify-between items-start mb-md">
-            <p class="text-body-sm font-body-sm text-secondary">Titik Terlewat</p>
+            <p class="text-body-sm font-body-sm text-secondary">Menunggu</p>
             <div class="bg-amber-50 p-xs rounded-full">
-                <span class="material-symbols-outlined text-amber-600 text-[20px]">warning</span>
+                <span class="material-symbols-outlined text-amber-600 text-[20px]">pending_actions</span>
             </div>
         </div>
         <div class="flex items-end justify-between">
-            <p class="text-headline-lg font-headline-lg text-amber-600">{{ $missedCheckpoints }}</p>
+            <p class="text-headline-lg font-headline-lg text-amber-600">{{ $waitingCheckpoints }}</p>
+            <p class="text-label-md font-label-md text-secondary mb-1">belum discan</p>
+        </div>
+    </button>
+
+    <!-- Stat 4: Titik Terlewat -->
+    <button type="button"
+            @click="openMissed()"
+            title="Lihat daftar titik terlewat"
+            aria-haspopup="dialog"
+            class="soft-card soft-card-hover border-l-4 border-l-red-400 p-md flex flex-col justify-between text-left w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+        <div class="flex justify-between items-start mb-md">
+            <p class="text-body-sm font-body-sm text-secondary">Titik Terlewat</p>
+            <div class="bg-red-50 p-xs rounded-full">
+                <span class="material-symbols-outlined text-red-600 text-[20px]">warning</span>
+            </div>
+        </div>
+        <div class="flex items-end justify-between">
+            <p class="text-headline-lg font-headline-lg text-red-600">{{ $missedCheckpoints }}</p>
             <p class="text-label-md font-label-md text-secondary mb-1">perlu ditinjau</p>
         </div>
-    </div>
+    </button>
 
-    <!-- Stat 4: Insiden Hari Ini (accent card) -->
+    <!-- Stat 5: Insiden Hari Ini (accent card) -->
     <div class="bg-primary-container rounded-2xl p-md flex flex-col justify-between text-white shadow-sm relative overflow-hidden group">
         <div class="absolute -right-6 -bottom-6 opacity-10 group-hover:scale-110 transition-transform duration-500">
             <span class="material-symbols-outlined text-[110px]">local_police</span>
@@ -91,14 +163,329 @@
     </div>
 </div>
 
-<!-- Main Content Two Columns -->
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-md">
+<!-- Modal daftar kartu statistik -->
+<div x-show="cardModal !== null"
+     x-cloak
+     class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-gutter backdrop-blur-sm"
+     @click="cardModal = null">
+    <div class="bg-surface-container-lowest rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+         role="dialog"
+         aria-modal="true"
+         @click.stop>
+        <div class="flex items-start justify-between gap-sm p-md border-b border-outline-variant bg-surface-container-low flex-shrink-0">
+            <div class="min-w-0">
+                <h3 class="text-headline-md font-headline-md text-on-surface"
+                    x-text="cardModal ? cards[cardModal].title : ''"></h3>
+                <p class="text-body-sm font-body-sm text-secondary mt-1"
+                   x-text="cardModal ? cards[cardModal].description : ''"></p>
+            </div>
+            <button type="button"
+                    @click="cardModal = null"
+                    aria-label="Tutup daftar"
+                    class="p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors flex-shrink-0">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
 
-    <!-- Left Column (Wide) -->
-    <div class="lg:col-span-2 flex flex-col gap-md">
+        <template x-if="cardModal === 'missed'">
+            <div class="px-md py-sm border-b border-outline-variant bg-surface-bright">
+                <div class="flex flex-col sm:flex-row sm:items-end gap-sm">
+                    <label class="flex-1">
+                        <span class="block text-label-md font-label-md text-secondary mb-1">Tanggal operasional</span>
+                        <input type="date" x-model="missedDate" max="{{ $today }}"
+                            @keydown.enter.prevent="loadMissed()"
+                            class="w-full sm:w-auto rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none">
+                    </label>
+                    <button type="button" @click="loadMissed()" :disabled="missedLoading"
+                        class="btn-primary disabled:opacity-60 disabled:cursor-not-allowed">
+                        <span x-show="!missedLoading">Terapkan</span>
+                        <span x-show="missedLoading">Memuat...</span>
+                    </button>
+                    <span class="text-label-md font-label-md text-secondary sm:pb-2" x-show="!missedLoading"
+                        x-text="cards.missed.items.length + ' titik'"></span>
+                </div>
+                <p class="text-label-md font-label-md text-red-600 mt-sm" x-show="missedError" x-text="missedError"></p>
+            </div>
+        </template>
+
+        <div class="overflow-y-auto">
+            <template x-if="cardModal && !missedLoading && cards[cardModal].items.length === 0">
+                <div class="flex flex-col items-center justify-center p-xl text-center">
+                    <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center mb-sm">
+                        <span class="material-symbols-outlined text-secondary text-[28px]">inbox</span>
+                    </div>
+                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1"
+                       x-text="cards[cardModal].empty"></p>
+                    <p class="text-body-sm font-body-sm text-secondary">Data akan muncul di sini saat tersedia.</p>
+                </div>
+            </template>
+
+            <template x-if="missedLoading">
+                <div class="flex flex-col items-center justify-center p-xl text-center">
+                    <span class="material-symbols-outlined text-secondary text-[28px] animate-spin">progress_activity</span>
+                    <p class="text-body-sm font-body-sm text-secondary mt-sm">Memuat checkpoint terlewat...</p>
+                </div>
+            </template>
+
+            <div x-show="!missedLoading">
+            <template x-for="(item, index) in (cardModal ? cards[cardModal].items : [])" :key="index">
+                <div class="flex items-start justify-between gap-sm px-md py-sm border-b border-outline-variant last:border-b-0 hover:bg-surface-container-low transition-colors">
+                    <div class="min-w-0">
+                        <p class="text-body-sm font-body-sm font-semibold text-on-surface break-words" x-text="item.title"></p>
+                        <p class="text-body-sm font-body-sm text-secondary break-words" x-text="item.subtitle"></p>
+                    </div>
+                    <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                        <p class="text-label-md font-label-md text-secondary whitespace-nowrap" x-text="item.meta"></p>
+                        <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-label-md font-label-md font-semibold"
+                              :class="item.badge_class"
+                              x-text="item.badge"></span>
+                    </div>
+                </div>
+            </template>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- Main Content Modular Grid -->
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-md">
+
+        <!-- Status Patroli Hari Ini -->
+        @php
+            $statusTotal = array_sum($patrolStatus);
+            $circumference = 2 * M_PI * 54;
+            $statusSegments = [
+                ['key' => 'sudah', 'label' => 'Sudah', 'color' => '#10b981', 'value' => $patrolStatus['sudah']],
+                ['key' => 'menunggu', 'label' => 'Menunggu', 'color' => '#f59e0b', 'value' => $patrolStatus['menunggu']],
+                ['key' => 'terlewatkan', 'label' => 'Terlewatkan', 'color' => '#ef4444', 'value' => $patrolStatus['terlewatkan']],
+            ];
+            $statusOffset = 0;
+        @endphp
+        <div class="xl:col-span-1 order-1 soft-card overflow-hidden flex flex-col">
+            <div class="p-md border-b border-outline-variant bg-surface-container-low">
+                <h3 class="text-headline-md font-headline-md text-on-surface">Status Patroli Hari Ini</h3>
+                <p class="text-body-sm font-body-sm text-secondary">Progres checkpoint dari seluruh jadwal hari ini</p>
+            </div>
+            <div class="p-md">
+                @if($statusTotal > 0)
+                <div class="flex flex-col sm:flex-row xl:flex-col items-center gap-lg">
+                    <div class="relative flex-shrink-0">
+                        <svg class="w-40 h-40 -rotate-90" viewBox="0 0 140 140" role="img" aria-label="Status checkpoint patroli hari ini: {{ $patrolStatus['sudah'] }} sudah, {{ $patrolStatus['menunggu'] }} menunggu, {{ $patrolStatus['terlewatkan'] }} terlewatkan">
+                            <circle cx="70" cy="70" r="54" fill="none" stroke="#e5e7eb" stroke-width="18" />
+                            @foreach($statusSegments as $segment)
+                                @php
+                                    $length = ($segment['value'] / $statusTotal) * $circumference;
+                                    $dash = max($length - 2, 0);
+                                @endphp
+                                @if($segment['value'] > 0)
+                                <circle cx="70" cy="70" r="54" fill="none"
+                                    stroke="{{ $segment['color'] }}"
+                                    stroke-width="18"
+                                    stroke-linecap="round"
+                                    stroke-dasharray="{{ $dash }} {{ $circumference - $dash }}"
+                                    stroke-dashoffset="{{ -$statusOffset }}" />
+                                @endif
+                                @php $statusOffset += $length; @endphp
+                            @endforeach
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                            <span class="text-headline-lg font-headline-lg text-on-surface leading-none">{{ $statusTotal }}</span>
+                            <span class="text-label-md font-label-md text-secondary mt-1">Checkpoint</span>
+                        </div>
+                    </div>
+                    <div class="flex-1 w-full flex flex-col gap-sm">
+                        @foreach($statusSegments as $segment)
+                        @php $percent = round($segment['value'] / $statusTotal * 100); @endphp
+                        <div class="flex items-center justify-between gap-md rounded-lg bg-surface-container-low px-md py-sm">
+                            <div class="flex items-center gap-sm">
+                                <span class="w-3 h-3 rounded-full" style="background-color: {{ $segment['color'] }}"></span>
+                                <span class="text-body-sm font-body-sm text-on-surface">{{ $segment['label'] }}</span>
+                            </div>
+                            <div class="flex items-center gap-sm">
+                                <span class="text-body-md font-bold text-on-surface">{{ $segment['value'] }}</span>
+                                <span class="text-label-md font-label-md text-secondary w-10 text-right">{{ $percent }}%</span>
+                            </div>
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+                @else
+                <div class="flex flex-col items-center justify-center py-lg text-center">
+                    <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center mb-sm">
+                        <span class="material-symbols-outlined text-secondary text-[28px]">query_stats</span>
+                    </div>
+                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Belum ada checkpoint pada jadwal hari ini</p>
+                    <p class="text-body-sm font-body-sm text-secondary">Data akan muncul setelah jadwal patroli dibuat.</p>
+                </div>
+                @endif
+            </div>
+        </div>
+
+        <!-- Monitoring Status Patroli Mingguan -->
+        @php
+            $weeklyDays = collect($weeklyPatrol['days']);
+            $weeklyTotal = $weeklyPatrol['summary']['selesai']
+                + $weeklyPatrol['summary']['menunggu']
+                + $weeklyPatrol['summary']['terlewat'];
+            $weeklyIncidents = $weeklyPatrol['summary']['insiden'];
+
+            $chartLeft = 34;
+            $chartRight = 16;
+            $chartTop = 16;
+            $chartHeight = 184;
+            $chartWidth = 720 - $chartLeft - $chartRight;
+            $chartBottom = $chartTop + $chartHeight;
+            $groupWidth = $chartWidth / max($weeklyDays->count(), 1);
+            $barWidth = 36;
+
+            $incidentTop = 224;
+            $incidentHeight = 28;
+            $incidentBottom = $incidentTop + $incidentHeight;
+
+            $maxPatrol = max(1, $weeklyPatrol['max_patrol']);
+            $maxIncident = max(1, $weeklyPatrol['max_incident']);
+
+            $centers = $weeklyDays->map(
+                fn (array $day, int $index) => $chartLeft + $groupWidth * ($index + 0.5)
+            );
+
+            $incidentPoints = $weeklyDays
+                ->map(function (array $day, int $index) use ($centers, $incidentBottom, $incidentHeight, $maxIncident) {
+                    $y = $incidentBottom - ($day['insiden'] / $maxIncident) * $incidentHeight;
+
+                    return round($centers[$index]).','.round($y);
+                })
+                ->implode(' ');
+        @endphp
+        <div class="xl:col-span-2 order-2 soft-card overflow-hidden flex flex-col">
+            <div class="p-md border-b border-outline-variant bg-surface-container-low">
+                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-sm">
+                    <div>
+                        <h3 class="text-headline-md font-headline-md text-on-surface">Monitoring Status Patroli Mingguan</h3>
+                        <p class="text-body-sm font-body-sm text-secondary">7 hari terakhir &bull; {{ $weeklyPatrol['range_label'] }}</p>
+                    </div>
+                    <span class="inline-flex w-fit items-center gap-1 rounded-full border border-outline-variant bg-surface-bright px-sm py-1 text-label-md font-label-md text-secondary">
+                        <span class="material-symbols-outlined text-[14px]">calendar_month</span>
+                        Mingguan
+                    </span>
+                </div>
+            </div>
+            <div class="p-md">
+                <div class="mb-md flex flex-wrap items-center gap-x-md gap-y-sm">
+                    <span class="inline-flex items-center gap-xs text-label-md font-label-md text-secondary">
+                        <span class="h-3 w-3 rounded-sm" style="background-color: #10b981"></span>
+                        Selesai
+                    </span>
+                    <span class="inline-flex items-center gap-xs text-label-md font-label-md text-secondary">
+                        <span class="h-3 w-3 rounded-sm" style="background-color: #f59e0b"></span>
+                        Menunggu
+                    </span>
+                    <span class="inline-flex items-center gap-xs text-label-md font-label-md text-secondary">
+                        <span class="h-3 w-3 rounded-sm" style="background-color: #ef4444"></span>
+                        Terlewat
+                    </span>
+                    <span class="inline-flex items-center gap-xs text-label-md font-label-md text-secondary">
+                        <span class="relative flex h-3 w-4 items-center">
+                            <span class="h-0.5 w-full" style="background-color: #be123c"></span>
+                            <span class="absolute left-1/2 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-white" style="background-color: #be123c"></span>
+                        </span>
+                        Insiden
+                    </span>
+                </div>
+
+                @if($weeklyTotal > 0 || $weeklyIncidents > 0)
+                <div class="overflow-x-auto">
+                    <svg class="h-auto w-full min-w-[560px]" viewBox="0 0 720 296" role="img"
+                        aria-label="Monitoring status patroli 7 hari terakhir: {{ $weeklyPatrol['summary']['selesai'] }} selesai, {{ $weeklyPatrol['summary']['menunggu'] }} menunggu, {{ $weeklyPatrol['summary']['terlewat'] }} terlewat, {{ $weeklyIncidents }} insiden">
+                        <title>Monitoring status patroli mingguan</title>
+
+                        @for($tick = 0; $tick <= 4; $tick++)
+                            @php $gridY = $chartBottom - ($tick / 4) * $chartHeight; @endphp
+                            <line x1="{{ $chartLeft }}" x2="{{ $chartLeft + $chartWidth }}" y1="{{ $gridY }}" y2="{{ $gridY }}"
+                                stroke="#e2e8f0" stroke-width="1" @if($tick > 0) stroke-dasharray="3 4" @endif />
+                        @endfor
+
+                        @foreach($weeklyDays as $index => $day)
+                            @php
+                                $center = $centers[$index];
+                                $barX = $center - $barWidth / 2;
+                                $stackY = $chartBottom;
+                                $segments = [
+                                    ['label' => 'Selesai', 'value' => $day['selesai'], 'color' => '#10b981'],
+                                    ['label' => 'Menunggu', 'value' => $day['menunggu'], 'color' => '#f59e0b'],
+                                    ['label' => 'Terlewat', 'value' => $day['terlewat'], 'color' => '#ef4444'],
+                                ];
+                            @endphp
+
+                            @foreach($segments as $segment)
+                                @php
+                                    $segmentHeight = ($segment['value'] / $maxPatrol) * $chartHeight;
+                                    $stackY -= $segmentHeight;
+                                @endphp
+                                @if($segment['value'] > 0)
+                                <rect x="{{ $barX }}" y="{{ $stackY }}" width="{{ $barWidth }}" height="{{ $segmentHeight }}" rx="2"
+                                    fill="{{ $segment['color'] }}">
+                                    <title>{{ $day['date_label'] }} &bull; {{ $segment['label'] }}: {{ $segment['value'] }}</title>
+                                </rect>
+                                @endif
+                            @endforeach
+
+                            <rect x="{{ $center - $groupWidth / 2 }}" y="{{ $chartTop }}" width="{{ $groupWidth }}" height="{{ $chartHeight }}"
+                                fill="transparent">
+                                <title>{{ $day['date_label'] }} &bull; Selesai: {{ $day['selesai'] }}, Menunggu: {{ $day['menunggu'] }}, Terlewat: {{ $day['terlewat'] }}, Insiden: {{ $day['insiden'] }}</title>
+                            </rect>
+
+                            <text x="{{ $center }}" y="{{ $incidentTop - 8 }}" text-anchor="middle" font-size="10" font-weight="700"
+                                fill="#be123c">{{ $day['insiden'] > 0 ? $day['insiden'] : '' }}</text>
+
+                            <rect x="{{ $chartLeft + $groupWidth * $index }}" y="{{ $incidentTop - 4 }}" width="{{ $groupWidth }}" height="{{ $incidentHeight + 8 }}"
+                                fill="#fff1f2" rx="4" />
+
+                            <text x="{{ $center }}" y="270" text-anchor="middle" font-size="11" font-weight="700"
+                                fill="{{ $day['is_today'] ? '#0f172a' : '#64748b' }}">{{ $day['label'] }}</text>
+                            <text x="{{ $center }}" y="285" text-anchor="middle" font-size="9"
+                                fill="{{ $day['is_today'] ? '#334155' : '#94a3b8' }}">{{ $day['date_label'] }}</text>
+                        @endforeach
+
+                        @if($weeklyIncidents > 0)
+                            <polyline points="{{ $incidentPoints }}" fill="none" stroke="#be123c" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" />
+
+                            @foreach($weeklyDays as $index => $day)
+                                @php
+                                    $center = $centers[$index];
+                                    $pointY = $incidentBottom - ($day['insiden'] / $maxIncident) * $incidentHeight;
+                                @endphp
+                                <circle cx="{{ $center }}" cy="{{ $pointY }}" r="4" fill="#be123c" stroke="#ffffff" stroke-width="2">
+                                    <title>{{ $day['date_label'] }} &bull; Insiden: {{ $day['insiden'] }}</title>
+                                </circle>
+                            @endforeach
+                        @endif
+
+                        <line x1="{{ $chartLeft }}" x2="{{ $chartLeft + $chartWidth }}" y1="{{ $chartBottom }}" y2="{{ $chartBottom }}"
+                            stroke="#cbd5e1" stroke-width="1" />
+                        <line x1="{{ $chartLeft }}" x2="{{ $chartLeft + $chartWidth }}" y1="{{ $incidentBottom }}" y2="{{ $incidentBottom }}"
+                            stroke="#fecdd3" stroke-width="1" />
+                    </svg>
+                </div>
+                <p class="mt-sm text-label-md font-label-md text-secondary">
+                    Menunggu dihitung dari jadwal yang belum berakhir, sedangkan terlewat setelah window patroli berakhir. Insiden memakai seluruh laporan berdasarkan tanggal dilaporkan dan skala terpisah.
+                </p>
+                @else
+                <div class="flex flex-col items-center justify-center py-lg text-center">
+                    <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center mb-sm">
+                        <span class="material-symbols-outlined text-secondary text-[28px]">query_stats</span>
+                    </div>
+                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Belum ada data patroli mingguan</p>
+                    <p class="text-body-sm font-body-sm text-secondary">Data akan muncul setelah checkpoint atau insiden tercatat.</p>
+                </div>
+                @endif
+            </div>
+        </div>
 
         <!-- Log Patroli Real-time -->
-        <div class="soft-card overflow-hidden flex flex-col">
+        <div class="xl:col-span-2 order-3 soft-card overflow-hidden flex flex-col">
             <div class="p-md border-b border-outline-variant flex justify-between items-center bg-surface-container-low">
                 <div>
                     <h3 class="text-headline-md font-headline-md text-on-surface flex items-center gap-sm">
@@ -136,15 +523,9 @@
                             <td class="py-sm px-md">{{ $log->checkpoint->checkpoint_name }}</td>
                             <td class="py-sm px-md text-secondary">{{ \Carbon\Carbon::parse($log->scanned_at)->format('H:i') }} WIB</td>
                             <td class="py-sm px-md">
-                                @if($log->status === 'on_time')
                                 <span class="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 text-label-md font-label-md rounded-full border border-emerald-200">
-                                    <span class="material-symbols-outlined text-[14px]">check</span> TEPAT WAKTU
+                                    <span class="material-symbols-outlined text-[14px]">check</span> SELESAI
                                 </span>
-                                @else
-                                <span class="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 text-label-md font-label-md rounded-full border border-amber-200">
-                                    <span class="material-symbols-outlined text-[14px]">priority_high</span> TERLAMBAT
-                                </span>
-                                @endif
                             </td>
                         </tr>
                         @empty
@@ -158,14 +539,14 @@
         </div>
 
         <!-- Denah Area Patroli -->
-        <div class="soft-card overflow-hidden flex flex-col">
+        <div class="xl:col-span-3 order-5 soft-card overflow-hidden flex flex-col">
             <div class="p-md border-b border-outline-variant bg-surface-container-low">
                 <h3 class="text-headline-md font-headline-md text-on-surface">Denah Area Patroli</h3>
                 <p class="text-body-sm font-body-sm text-secondary">Visualisasi posisi petugas dan titik checkpoint secara real-time</p>
             </div>
-            <div class="p-md">
-                <div class="relative rounded-lg overflow-hidden border border-outline-variant bg-surface-container-low">
-                    <img alt="Denah Area Patroli" class="w-full h-auto object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAIH31aQjbYglmEbrKXCPvmIlBDi-RucNohgJ6ubBpQWIjZ5c5n95Zjg7l9IGxq2u6jiVuFS7i0rwbLS1a0VLh9cXc4WjpBiSDNp1JnfbgtDSkNfzpfRlwW1uYZKWzIwaB50hm1rZVm3MdCNeSj80oPLeucKEHKjh03yJ6gN2o9n3sbG06WFG_bvw2fG1jUhna0P36xIu4tRDRnThk1orInGdiGt6EHEdaMeMKmoDvWVzoEHzt0KNQs">
+            <div class="p-md grid grid-cols-1 lg:grid-cols-4 gap-md items-stretch">
+                <div class="lg:col-span-3 relative h-56 lg:h-72 rounded-lg overflow-hidden border border-outline-variant bg-surface-container-low">
+                    <img alt="Denah Area Patroli" class="h-full w-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAIH31aQjbYglmEbrKXCPvmIlBDi-RucNohgJ6ubBpQWIjZ5c5n95Zjg7l9IGxq2u6jiVuFS7i0rwbLS1a0VLh9cXc4WjpBiSDNp1JnfbgtDSkNfzpfRlwW1uYZKWzIwaB50hm1rZVm3MdCNeSj80oPLeucKEHKjh03yJ6gN2o9n3sbG06WFG_bvw2fG1jUhna0P36xIu4tRDRnThk1orInGdiGt6EHEdaMeMKmoDvWVzoEHzt0KNQs">
 
                     <div class="absolute top-[45%] left-[25%] group cursor-pointer">
                         <div class="relative">
@@ -187,7 +568,8 @@
                     </div>
                 </div>
 
-                <div class="mt-md flex flex-wrap gap-md border-t border-outline-variant pt-md">
+                <div class="lg:col-span-1 flex flex-col justify-center gap-sm rounded-lg border border-outline-variant bg-surface-container-low p-md">
+                    <p class="text-label-md font-label-md text-secondary uppercase tracking-wider mb-xs">Legenda</p>
                     <div class="flex items-center gap-xs">
                         <span class="material-symbols-outlined text-secondary text-[18px]">check_circle</span>
                         <span class="text-label-md font-label-md text-secondary">Checkpoint Selesai</span>
@@ -203,42 +585,48 @@
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- Right Column (Narrow): Incident Feed -->
-    <div class="bg-surface-container-lowest border border-outline-variant rounded-2xl flex flex-col">
-        <div class="p-md border-b border-outline-variant bg-surface-container-low">
-            <h3 class="text-headline-md font-headline-md text-on-surface flex items-center gap-xs">
-                <span class="material-symbols-outlined text-error">error</span>
-                Peringatan Insiden Terbaru
-            </h3>
+    <!-- Peringatan Insiden Terbaru -->
+    <div class="xl:col-span-1 order-4 self-start h-fit bg-surface-container-lowest border border-outline-variant rounded-2xl flex flex-col">
+        <div class="p-md border-b border-outline-variant bg-surface-container-low flex items-start justify-between gap-sm">
+            <div>
+                <h3 class="text-headline-md font-headline-md text-on-surface flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-error">error</span>
+                    Peringatan Insiden Terbaru
+                </h3>
+                <p class="text-body-sm text-secondary mt-1">Insiden yang dilaporkan hari ini</p>
+            </div>
+            <a href="{{ route('incidents.index', ['date' => $today]) }}"
+                class="text-primary text-body-sm font-bold hover:underline flex items-center gap-xs whitespace-nowrap">
+                Lihat Semua <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </a>
         </div>
         <div class="flex-1 flex flex-col">
 
             @forelse($recentIncidents as $incident)
             <!-- Incident Item -->
-            <div class="p-md border-b border-outline-variant hover:bg-surface-bright cursor-pointer transition-colors flex gap-sm items-start relative">
+            <div class="px-md py-sm border-b border-outline-variant hover:bg-surface-bright cursor-pointer transition-colors flex gap-sm items-start relative">
                 <div class="absolute left-0 top-0 bottom-0 w-1 bg-error"></div>
-                <div class="w-8 h-8 rounded-full bg-error-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span class="material-symbols-outlined text-error text-[18px]">door_front</span>
+                <div class="w-7 h-7 rounded-full bg-error-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span class="material-symbols-outlined text-error text-[16px]">door_front</span>
                 </div>
-                <div class="min-w-0">
-                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">{{ $incident->title }}</p>
-                    <p class="text-body-sm font-body-sm text-secondary mb-2">{{ $incident->description }}</p>
-                    <div class="flex items-center gap-xs">
-                        <span class="material-symbols-outlined text-secondary text-[14px]">schedule</span>
-                        <p class="text-label-md font-label-md text-secondary">{{ \Carbon\Carbon::parse($incident->reported_at)->translatedFormat('d M, H:i') }} WIB &bull; Dilaporkan oleh {{ $incident->reportedBy->name }}</p>
+                <div class="min-w-0 flex-1">
+                    <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-0.5 line-clamp-1">{{ $incident->title }}</p>
+                    <p class="text-body-sm font-body-sm text-secondary mb-1 line-clamp-2">{{ $incident->description }}</p>
+                    <div class="flex items-center gap-xs min-w-0">
+                        <span class="material-symbols-outlined text-secondary text-[14px] flex-shrink-0">schedule</span>
+                        <p class="text-label-md font-label-md text-secondary truncate">{{ \Carbon\Carbon::parse($incident->reported_at)->translatedFormat('d M, H:i') }} WIB &bull; Dilaporkan oleh {{ $incident->reportedBy->name }}</p>
                     </div>
                 </div>
             </div>
             @empty
             <!-- Empty state -->
-            <div class="flex-1 flex flex-col items-center justify-center p-xl text-center">
-                <div class="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mb-md">
-                    <span class="material-symbols-outlined text-[32px] text-emerald-500">task_alt</span>
+            <div class="flex-1 flex flex-col items-center justify-center p-lg text-center">
+                <div class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mb-sm">
+                    <span class="material-symbols-outlined text-[28px] text-emerald-500">task_alt</span>
                 </div>
-                <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Semua aman terkendali</p>
-                <p class="text-body-sm font-body-sm text-secondary max-w-[200px]">Tidak ada insiden lain yang perlu ditangani saat ini.</p>
+                <p class="text-body-sm font-body-sm text-on-surface font-semibold mb-1">Tidak ada insiden hari ini</p>
+                <p class="text-body-sm font-body-sm text-secondary max-w-[200px]">Semua aman terkendali.</p>
             </div>
             @endforelse
 

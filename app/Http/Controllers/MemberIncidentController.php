@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreIncidentRequest;
+use App\Models\Area;
 use App\Models\Incident;
 use App\Models\IncidentStatusHistory;
+use App\Support\PhotoWatermark;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,7 +20,15 @@ class MemberIncidentController extends Controller
     public function store(StoreIncidentRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $photoPath = $request->file('photo')->store('incident-photos', 'public');
+        $photoPath = $request->file('photo')->store('incident-photos', 'local');
+
+        $areaName = Area::whereKey($validated['area_id'])->value('area_name') ?? 'Laporan Insiden';
+
+        PhotoWatermark::apply(
+            Storage::disk('local')->path($photoPath),
+            $areaName,
+            now()
+        );
 
         try {
             $incident = DB::transaction(function () use ($request, $validated, $photoPath) {
@@ -48,7 +58,7 @@ class MemberIncidentController extends Controller
                 return $incident;
             });
         } catch (Throwable $exception) {
-            Storage::disk('public')->delete($photoPath);
+            Storage::disk('local')->delete($photoPath);
 
             throw $exception;
         }

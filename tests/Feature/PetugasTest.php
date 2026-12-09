@@ -65,13 +65,13 @@ test('store validates unique username', function () {
     $response->assertSessionHasErrors('username');
 });
 
-test('supervisor can update a petugas without changing the password', function () {
-    $supervisor = petugasUserWithRole('Supervisor');
+test('admin can update a petugas without changing the password', function () {
+    $admin = petugasUserWithRole('Admin');
     $role = petugasRole('Security Guard');
     $petugas = User::factory()->create(['role_id' => $role->id, 'name' => 'Nama Lama']);
     $oldPassword = $petugas->password;
 
-    $this->actingAs($supervisor)->put(route('petugas.update', $petugas), [
+    $this->actingAs($admin)->put(route('petugas.update', $petugas), [
         'name' => 'Nama Baru',
         'username' => $petugas->username,
         'email' => $petugas->email,
@@ -85,6 +85,89 @@ test('supervisor can update a petugas without changing the password', function (
     $petugas->refresh();
     expect($petugas->name)->toBe('Nama Baru');
     expect($petugas->password)->toBe($oldPassword);
+});
+
+test('supervisor cannot manage petugas accounts', function () {
+    $supervisor = petugasUserWithRole('Supervisor');
+    $role = petugasRole('Security Guard');
+    $petugas = User::factory()->create(['role_id' => $role->id]);
+
+    $this->actingAs($supervisor)->get('/petugas')->assertForbidden();
+
+    $this->actingAs($supervisor)->put(route('petugas.update', $petugas), [
+        'name' => 'Tidak Boleh',
+        'username' => $petugas->username,
+        'role_id' => $role->id,
+        'status' => 'active',
+    ])->assertForbidden();
+
+    expect($petugas->refresh()->name)->not->toBe('Tidak Boleh');
+});
+
+test('admin cannot create or manage super admin accounts', function () {
+    $admin = petugasUserWithRole('Admin');
+    $superAdminRole = petugasRole('Super Admin');
+    $target = petugasUserWithRole('Super Admin');
+
+    $this->actingAs($admin)->post('/petugas', [
+        'name' => 'Super Admin Palsu',
+        'username' => 'super_palsu',
+        'role_id' => $superAdminRole->id,
+        'status' => 'active',
+        'password' => 'password123',
+        'password_confirmation' => 'password123',
+    ])->assertSessionHasErrors('role_id');
+
+    $guardRole = petugasRole('Security Guard');
+    $guard = User::factory()->create(['role_id' => $guardRole->id]);
+
+    $this->actingAs($admin)->put(route('petugas.update', $guard), [
+        'name' => $guard->name,
+        'username' => $guard->username,
+        'role_id' => $superAdminRole->id,
+        'status' => 'active',
+    ])->assertSessionHasErrors('role_id');
+
+    $this->actingAs($admin)->put(route('petugas.update', $target), [
+        'name' => 'Diubah Admin',
+        'username' => $target->username,
+        'role_id' => $superAdminRole->id,
+        'status' => 'active',
+    ])->assertForbidden();
+
+    $this->actingAs($admin)
+        ->patchJson(route('petugas.toggle-status', $target))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->delete(route('petugas.destroy', $target))
+        ->assertForbidden();
+
+    expect($target->refresh()->name)->not->toBe('Diubah Admin')
+        ->and($target->status)->toBe('active')
+        ->and($target->trashed())->toBeFalse();
+});
+
+test('super admin cannot demote the last active super admin', function () {
+    $superAdmin = petugasUserWithRole('Super Admin');
+    $guardRole = petugasRole('Security Guard');
+
+    $this->actingAs($superAdmin)
+        ->from(route('petugas.index'))
+        ->put(route('petugas.update', $superAdmin), [
+            'name' => $superAdmin->name,
+            'username' => $superAdmin->username,
+            'email' => $superAdmin->email,
+            'phone' => $superAdmin->phone,
+            'role_id' => $guardRole->id,
+            'status' => 'active',
+            'password' => '',
+            'password_confirmation' => '',
+        ])
+        ->assertRedirect(route('petugas.index'))
+        ->assertSessionHas('error');
+
+    expect($superAdmin->refresh()->role_id)->toBe(petugasRole('Super Admin')->id);
 });
 
 test('role without master data access is forbidden', function () {

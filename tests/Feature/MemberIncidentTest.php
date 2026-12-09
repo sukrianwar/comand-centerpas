@@ -41,7 +41,7 @@ function memberIncidentPayload(Area $area, array $overrides = []): array
 }
 
 test('member can submit an incident report with photo and initial history', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
     $area = memberIncidentArea();
@@ -64,7 +64,7 @@ test('member can submit an incident report with photo and initial history', func
     expect($incident->photo)->toStartWith('incident-photos/');
     expect($incident->reported_at)->not->toBeNull();
 
-    Storage::disk('public')->assertExists($incident->photo);
+    Storage::disk('local')->assertExists($incident->photo);
 
     $this->assertDatabaseHas('incident_status_history', [
         'incident_id' => $incident->id,
@@ -76,7 +76,7 @@ test('member can submit an incident report with photo and initial history', func
 });
 
 test('photo is required to submit an incident report', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
     $area = memberIncidentArea();
@@ -92,7 +92,7 @@ test('photo is required to submit an incident report', function () {
 });
 
 test('incident report rejects invalid category and priority', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
     $area = memberIncidentArea();
@@ -107,7 +107,7 @@ test('incident report rejects invalid category and priority', function () {
 });
 
 test('incident report rejects a deleted area', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
     $area = memberIncidentArea();
@@ -120,7 +120,7 @@ test('incident report rejects a deleted area', function () {
 });
 
 test('any authenticated member user can submit an incident report', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $admin = memberIncidentUserWithRole('Admin');
     $area = memberIncidentArea();
@@ -152,4 +152,36 @@ test('member layout exposes the incident report trigger and modal', function () 
         ->assertSee('Laporkan Insiden / Temuan')
         ->assertSee('open-incident-modal', false)
         ->assertSee(route('member.incidents.store'), false);
+});
+
+test('foto insiden diberi watermark lokasi dan timestamp', function () {
+    Storage::fake('local');
+
+    $guard = memberIncidentUserWithRole('Security Guard');
+    $area = memberIncidentArea();
+
+    $path = tempnam(sys_get_temp_dir(), 'watermark').'.png';
+    $image = imagecreatetruecolor(400, 300);
+    $white = imagecolorallocate($image, 255, 255, 255);
+    imagefilledrectangle($image, 0, 0, 399, 299, $white);
+    imagepng($image, $path);
+    imagedestroy($image);
+
+    $photo = new UploadedFile($path, 'bukti-insiden.png', 'image/png', null, true);
+
+    $this->actingAs($guard)
+        ->post(route('member.incidents.store'), memberIncidentPayload($area, ['photo' => $photo]), [
+            'Accept' => 'application/json',
+        ])
+        ->assertCreated();
+
+    $storedPath = Storage::disk('local')->path(Incident::firstOrFail()->photo);
+    $watermarked = imagecreatefrompng($storedPath);
+    $pixel = imagecolorat($watermarked, imagesx($watermarked) - 10, imagesy($watermarked) - 10);
+    $rgb = imagecolorsforindex($watermarked, $pixel);
+    imagedestroy($watermarked);
+
+    expect($rgb['red'])->toBeLessThan(160)
+        ->and($rgb['green'])->toBeLessThan(160)
+        ->and($rgb['blue'])->toBeLessThan(160);
 });
