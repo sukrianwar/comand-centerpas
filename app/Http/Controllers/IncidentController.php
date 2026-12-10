@@ -27,11 +27,6 @@ class IncidentController extends Controller
             });
         }
 
-        // ── Filter status ───────────────────────────────────────────────────
-        if ($request->filled('status') && array_key_exists($request->status, Incident::STATUSES)) {
-            $query->where('status', $request->status);
-        }
-
         // ── Filter kategori ─────────────────────────────────────────────────
         if ($request->filled('category') && array_key_exists($request->category, Incident::CATEGORIES)) {
             $query->where('category', $request->category);
@@ -49,15 +44,6 @@ class IncidentController extends Controller
 
         $incidents = $query->paginate(10)->withQueryString();
 
-        // ── Statistik card (query terpisah agar tidak terpengaruh filter) ───
-        $stats = [
-            'total' => Incident::count(),
-            'new' => Incident::where('status', 'new')->count(),
-            'in_review' => Incident::where('status', 'in_review')->count(),
-            'follow_up' => Incident::where('status', 'follow_up_required')->count(),
-            'closed' => Incident::where('status', 'closed')->count(),
-        ];
-
-        return view('incidents.index', compact('incidents', 'stats'));
+        return view('incidents.index', compact('incidents'));
     }
 }

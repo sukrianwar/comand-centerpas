@@ -13,6 +13,7 @@ use App\Http\Controllers\PatrolHistoryController;
 use App\Http\Controllers\PatrolLogController;
 use App\Http\Controllers\PatrolScheduleController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +40,13 @@ Route::middleware(['auth', 'commandcenter'])->group(function () {
 
     Route::get('/patrol-history/report', [PatrolHistoryController::class, 'report'])
         ->name('patrol-history.report');
+
+    // Laporan patroli & temuan (export Excel)
+    Route::get('/reports', [ReportController::class, 'index'])
+        ->name('reports.index');
+
+    Route::get('/reports/export', [ReportController::class, 'export'])
+        ->name('reports.export');
 
     // Incidents
     Route::get('/incidents', [IncidentController::class, 'index'])

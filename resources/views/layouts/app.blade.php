@@ -209,10 +209,12 @@
         <div class="flex-shrink-0 p-md border-t border-outline-variant space-y-sm bg-surface">
 
             <!-- Generate Report Button -->
-            <button class="w-full bg-primary text-on-primary text-[13px] font-bold py-[10px] px-md rounded-xl hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-xs shadow-sm shadow-primary/20">
+            <a href="{{ route('reports.index') }}"
+               class="w-full bg-primary text-on-primary text-[13px] font-bold py-[10px] px-md rounded-xl hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-xs shadow-sm shadow-primary/20
+               {{ request()->routeIs('reports.*') ? 'ring-2 ring-primary/40' : '' }}">
                 <span class="material-symbols-outlined text-[18px]">add_chart</span>
                 Generate Report
-            </button>
+            </a>
 
             <!-- Logout -->
             <form method="POST" action="{{ route('logout') }}">

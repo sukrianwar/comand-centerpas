@@ -534,9 +534,10 @@
                     </h3>
                     <p class="text-body-sm text-secondary mt-1">Aktivitas checkpoint terbaru dari seluruh petugas</p>
                 </div>
-                <button class="text-primary text-body-sm font-bold hover:underline flex items-center gap-xs whitespace-nowrap">
+                <a href="{{ route('patrol-history.index') }}"
+                   class="text-primary text-body-sm font-bold hover:underline flex items-center gap-xs whitespace-nowrap">
                     Lihat Semua <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </button>
+                </a>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
@@ -572,54 +573,6 @@
                         @endforelse
                     </tbody>
                 </table>
-            </div>
-        </div>
-
-        <!-- Denah Area Patroli -->
-        <div class="xl:col-span-3 order-5 soft-card overflow-hidden flex flex-col">
-            <div class="p-md border-b border-outline-variant bg-surface-container-low">
-                <h3 class="text-headline-md font-headline-md text-on-surface">Denah Area Patroli</h3>
-                <p class="text-body-sm font-body-sm text-secondary">Visualisasi posisi petugas dan titik checkpoint secara real-time</p>
-            </div>
-            <div class="p-md grid grid-cols-1 lg:grid-cols-4 gap-md items-stretch">
-                <div class="lg:col-span-3 relative h-56 lg:h-72 rounded-lg overflow-hidden border border-outline-variant bg-surface-container-low">
-                    <img alt="Denah Area Patroli" class="h-full w-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAIH31aQjbYglmEbrKXCPvmIlBDi-RucNohgJ6ubBpQWIjZ5c5n95Zjg7l9IGxq2u6jiVuFS7i0rwbLS1a0VLh9cXc4WjpBiSDNp1JnfbgtDSkNfzpfRlwW1uYZKWzIwaB50hm1rZVm3MdCNeSj80oPLeucKEHKjh03yJ6gN2o9n3sbG06WFG_bvw2fG1jUhna0P36xIu4tRDRnThk1orInGdiGt6EHEdaMeMKmoDvWVzoEHzt0KNQs">
-
-                    <div class="absolute top-[45%] left-[25%] group cursor-pointer">
-                        <div class="relative">
-                            <span class="absolute inline-flex h-full w-full rounded-full bg-primary opacity-75 animate-ping"></span>
-                            <div class="relative h-3 w-3 bg-primary rounded-full border-2 border-white"></div>
-                        </div>
-                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-on-surface text-white text-[10px] py-1 px-2 rounded whitespace-nowrap z-10">
-                            Petugas: Ahmad Riyadi &ndash; Gedung Utama
-                        </div>
-                    </div>
-                    <div class="absolute top-[65%] left-[60%] group cursor-pointer">
-                        <div class="relative">
-                            <span class="absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75 animate-ping"></span>
-                            <div class="relative h-3 w-3 bg-secondary rounded-full border-2 border-white"></div>
-                        </div>
-                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-on-surface text-white text-[10px] py-1 px-2 rounded whitespace-nowrap z-10">
-                            Petugas: Budi Santoso &ndash; Area Parkir
-                        </div>
-                    </div>
-                </div>
-
-                <div class="lg:col-span-1 flex flex-col justify-center gap-sm rounded-lg border border-outline-variant bg-surface-container-low p-md">
-                    <p class="text-label-md font-label-md text-secondary uppercase tracking-wider mb-xs">Legenda</p>
-                    <div class="flex items-center gap-xs">
-                        <span class="material-symbols-outlined text-secondary text-[18px]">check_circle</span>
-                        <span class="text-label-md font-label-md text-secondary">Checkpoint Selesai</span>
-                    </div>
-                    <div class="flex items-center gap-xs">
-                        <span class="material-symbols-outlined text-secondary text-[18px]">radio_button_unchecked</span>
-                        <span class="text-label-md font-label-md text-secondary">Checkpoint Berikutnya</span>
-                    </div>
-                    <div class="flex items-center gap-xs">
-                        <div class="w-3 h-3 bg-primary rounded-full"></div>
-                        <span class="text-label-md font-label-md text-secondary">Posisi Petugas</span>
-                    </div>
-                </div>
             </div>
         </div>
 

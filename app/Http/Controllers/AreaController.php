@@ -6,6 +6,7 @@ use App\Http\Requests\StoreAreaRequest;
 use App\Http\Requests\UpdateAreaRequest;
 use App\Models\Area;
 use App\Support\CheckpointBarcode;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,7 +17,9 @@ class AreaController extends Controller
     {
         $this->authorize('viewAny', Area::class);
 
-        $query = Area::withCount(['checkpoints', 'patrolSchedules'])
+        $query = Area::query()
+            ->withCount('checkpoints')
+            ->selectSub($this->scheduleUsageSubquery(), 'patrol_schedules_count')
             ->orderBy('area_name', 'asc');
 
         if ($request->filled('search')) {
@@ -55,7 +58,12 @@ class AreaController extends Controller
     {
         $this->authorize('view', $area);
 
-        $area->loadCount(['checkpoints', 'patrolSchedules']);
+        $area->loadCount('checkpoints');
+        $area->patrol_schedules_count = (int) (Area::query()
+            ->selectSub($this->scheduleUsageSubquery(), 'patrol_schedules_count')
+            ->whereKey($area->id)
+            ->first()
+            ?->patrol_schedules_count ?? 0);
 
         $checkpoints = $area->checkpoints()
             ->withCount('patrolSchedules')
@@ -93,5 +101,39 @@ class AreaController extends Controller
         return redirect()
             ->route('areas.index')
             ->with('success', 'Area berhasil dihapus. Data checkpoint/jadwal yang terkait tetap tersimpan.');
+    }
+
+    private function scheduleUsageSubquery(): Closure
+    {
+        return function ($query) {
+            $query->from('patrol_schedules')
+                ->selectRaw('count(distinct patrol_schedules.id)')
+                ->whereNull('patrol_schedules.deleted_at')
+                ->where(function ($where) {
+                    $where->whereColumn('patrol_schedules.area_id', 'areas.id')
+                        ->orWhereExists(function ($pivot) {
+                            $pivot->selectRaw('1')
+                                ->from('patrol_schedule_area')
+                                ->whereColumn('patrol_schedule_area.patrol_schedule_id', 'patrol_schedules.id')
+                                ->whereColumn('patrol_schedule_area.area_id', 'areas.id');
+                        })
+                        ->orWhereExists(function ($checkpoints) {
+                            $checkpoints->selectRaw('1')
+                                ->from('checkpoints')
+                                ->join(
+                                    'patrol_schedule_checkpoints',
+                                    'patrol_schedule_checkpoints.checkpoint_id',
+                                    '=',
+                                    'checkpoints.id'
+                                )
+                                ->whereColumn(
+                                    'patrol_schedule_checkpoints.patrol_schedule_id',
+                                    'patrol_schedules.id'
+                                )
+                                ->whereColumn('checkpoints.area_id', 'areas.id')
+                                ->whereNull('checkpoints.deleted_at');
+                        });
+                });
+        };
     }
 }

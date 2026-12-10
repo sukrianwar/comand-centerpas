@@ -462,6 +462,11 @@ test('dashboard limits recent patrol logs to five', function () {
     }
 
     $response = $this->actingAs($admin)->get('/dashboard')->assertOk();
+
+    expect($response->getContent())->toMatch(
+        '/<a href="'.preg_quote(route('patrol-history.index'), '/').'"[^>]*>\s*Lihat Semua/s'
+    );
+
     $logs = $response->viewData('recentLogs');
 
     expect($logs)->toHaveCount(5)

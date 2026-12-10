@@ -10,25 +10,8 @@
         'kecelakaan'         => ['icon' => 'emergency',             'class' => 'bg-red-50 text-red-700 border-red-200', 'iconColor' => 'text-red-400'],
         'lainnya'            => ['icon' => 'help',                  'class' => 'bg-gray-50 text-gray-700 border-gray-200', 'iconColor' => 'text-gray-500'],
     ];
-    $priorityMeta = [
-        'critical' => ['label' => 'CRITICAL', 'class' => 'bg-red-100 text-red-800',          'dot' => 'bg-red-500'],
-        'high'     => ['label' => 'HIGH',     'class' => 'bg-orange-100 text-orange-800',    'dot' => 'bg-orange-500'],
-        'medium'   => ['label' => 'MEDIUM',   'class' => 'bg-yellow-100 text-yellow-800',    'dot' => 'bg-yellow-500'],
-        'low'      => ['label' => 'LOW',      'class' => 'bg-slate-100 text-slate-700',      'dot' => 'bg-slate-400'],
-    ];
-    $statusMeta = [
-        'new'                => ['label' => 'NEW',            'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
-        'in_review'          => ['label' => 'IN REVIEW',      'class' => 'bg-amber-50 text-amber-700 border-amber-200'],
-        'approved'           => ['label' => 'APPROVED',       'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-        'rejected'           => ['label' => 'REJECTED',       'class' => 'bg-red-50 text-red-600 border-red-200'],
-        'follow_up_required' => ['label' => 'FOLLOW-UP',      'class' => 'bg-orange-50 text-orange-700 border-orange-200'],
-        'closed'             => ['label' => 'CLOSED',         'class' => 'bg-surface-container text-secondary border-outline-variant'],
-    ];
-
     // ── Data JSON untuk modal detail (Alpine) ────────────────────────────────
-    $incidentsJson = $incidents->getCollection()->map(function ($i) use ($categoryMeta, $priorityMeta, $statusMeta) {
-        $st = $statusMeta[$i->status] ?? $statusMeta['new'];
-        $pr = $priorityMeta[$i->priority] ?? $priorityMeta['low'];
+    $incidentsJson = $incidents->getCollection()->map(function ($i) use ($categoryMeta) {
         $ca = $categoryMeta[$i->category] ?? $categoryMeta['lainnya'];
 
         return [
@@ -43,11 +26,6 @@
                 ? trim($i->latitude) . ', ' . trim($i->longitude)
                 : null,
             'photo_url'      => $i->photo ? route('media.incident', $i) : null,
-            'status_label'   => $st['label'],
-            'status_class'   => $st['class'],
-            'priority_label' => $pr['label'],
-            'priority_class' => $pr['class'],
-            'priority_dot'   => $pr['dot'],
             'category_label' => $ca['label'] ?? \App\Models\Incident::CATEGORIES[$i->category] ?? $i->category,
             'category_class' => $ca['class'],
             'history'        => $i->statusHistory->map(fn ($h) => [
@@ -69,47 +47,6 @@
         </div>
     </div>
 
-    <!-- Stats Summary Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-md mb-xl">
-        <!-- Total Insiden -->
-        <div class="soft-card soft-card-hover p-md flex flex-col">
-            <p class="text-body-sm font-body-sm text-secondary mb-sm">Total Insiden</p>
-            <p class="text-headline-lg font-headline-lg text-on-surface">{{ $stats['total'] }}</p>
-        </div>
-        <!-- New -->
-        <div class="soft-card soft-card-hover p-md flex flex-col">
-            <div class="flex items-center gap-xs mb-sm">
-                <div class="w-2 h-2 rounded-full bg-blue-500"></div>
-                <p class="text-body-sm font-body-sm text-secondary">New</p>
-            </div>
-            <p class="text-headline-lg font-headline-lg text-on-surface">{{ $stats['new'] }}</p>
-        </div>
-        <!-- In Review -->
-        <div class="soft-card soft-card-hover p-md flex flex-col">
-            <div class="flex items-center gap-xs mb-sm">
-                <div class="w-2 h-2 rounded-full bg-amber-500"></div>
-                <p class="text-body-sm font-body-sm text-secondary">In Review</p>
-            </div>
-            <p class="text-headline-lg font-headline-lg text-on-surface">{{ $stats['in_review'] }}</p>
-        </div>
-        <!-- Follow-up -->
-        <div class="soft-card soft-card-hover p-md flex flex-col">
-            <div class="flex items-center gap-xs mb-sm">
-                <div class="w-2 h-2 rounded-full bg-orange-500"></div>
-                <p class="text-body-sm font-body-sm text-secondary">Follow-up</p>
-            </div>
-            <p class="text-headline-lg font-headline-lg text-on-surface">{{ $stats['follow_up'] }}</p>
-        </div>
-        <!-- Closed -->
-        <div class="soft-card soft-card-hover p-md flex flex-col">
-            <div class="flex items-center gap-xs mb-sm">
-                <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
-                <p class="text-body-sm font-body-sm text-secondary">Closed</p>
-            </div>
-            <p class="text-headline-lg font-headline-lg text-on-surface">{{ $stats['closed'] }}</p>
-        </div>
-    </div>
-
     <!-- Filter & Search Bar -->
     <form method="GET" action="{{ route('incidents.index') }}"
           class="soft-card soft-card-hover p-md mb-md flex flex-col lg:flex-row gap-sm items-stretch lg:items-center">
@@ -120,25 +57,11 @@
                    class="w-full bg-surface-container-low border border-outline-variant rounded-xl py-xs pl-[36px] pr-sm text-body-sm font-body-sm focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all outline-none text-on-surface"
                    placeholder="Cari judul insiden, petugas...">
         </div>
-        <!-- Filter Status -->
-        <select name="status" class="bg-surface-container-low border border-outline-variant rounded-xl py-xs px-sm text-body-sm font-body-sm text-on-surface outline-none focus:border-primary-container">
-            <option value="">Semua Status</option>
-            @foreach(\App\Models\Incident::STATUSES as $val => $label)
-                <option value="{{ $val }}" @selected(request('status') === $val)>{{ $label }}</option>
-            @endforeach
-        </select>
         <!-- Filter Kategori -->
         <select name="category" class="bg-surface-container-low border border-outline-variant rounded-xl py-xs px-sm text-body-sm font-body-sm text-on-surface outline-none focus:border-primary-container">
             <option value="">Semua Kategori</option>
             @foreach(\App\Models\Incident::CATEGORIES as $val => $label)
                 <option value="{{ $val }}" @selected(request('category') === $val)>{{ $label }}</option>
-            @endforeach
-        </select>
-        <!-- Filter Prioritas -->
-        <select name="priority" class="bg-surface-container-low border border-outline-variant rounded-xl py-xs px-sm text-body-sm font-body-sm text-on-surface outline-none focus:border-primary-container">
-            <option value="">Semua Prioritas</option>
-            @foreach(\App\Models\Incident::PRIORITIES as $val => $label)
-                <option value="{{ $val }}" @selected(request('priority') === $val)>{{ ucfirst($label) }}</option>
             @endforeach
         </select>
         <!-- Filter Tanggal -->
@@ -148,7 +71,7 @@
         <button type="submit" class="bg-primary text-on-primary py-xs px-md rounded-xl text-body-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap">
             Filter
         </button>
-        @if(request()->hasAny(['search','status','category','priority','date']))
+        @if(request()->hasAny(['search','category','date']))
         <a href="{{ route('incidents.index') }}"
            class="py-xs px-md rounded-xl text-body-sm border border-outline-variant text-secondary hover:bg-surface-container transition-colors whitespace-nowrap text-center">
             Reset
@@ -165,11 +88,9 @@
                         <th class="py-sm px-md font-medium uppercase tracking-wider">ID</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider">Judul</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider">Kategori</th>
-                        <th class="py-sm px-md font-medium uppercase tracking-wider">Prioritas</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider">Pelapor</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider">Lokasi</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider">Waktu</th>
-                        <th class="py-sm px-md font-medium uppercase tracking-wider">Status</th>
                         <th class="py-sm px-md font-medium uppercase tracking-wider text-right">Aksi</th>
                     </tr>
                 </thead>
@@ -178,8 +99,6 @@
                     @forelse($incidents as $incident)
                     @php
                         $cat  = $categoryMeta[$incident->category] ?? $categoryMeta['lainnya'];
-                        $prio = $priorityMeta[$incident->priority] ?? $priorityMeta['low'];
-                        $st   = $statusMeta[$incident->status] ?? $statusMeta['new'];
                     @endphp
                     <tr class="border-b border-outline-variant {{ $loop->even ? 'bg-surface-container-low' : '' }} hover:bg-surface-container-low transition-colors">
                         <td class="py-sm px-md text-secondary whitespace-nowrap">#INC-{{ str_pad($incident->id, 3, '0', STR_PAD_LEFT) }}</td>
@@ -195,12 +114,6 @@
                             </span>
                         </td>
                         <td class="py-sm px-md">
-                            <span class="inline-flex items-center gap-xs px-2 py-1 text-label-md font-label-md rounded-full font-bold {{ $prio['class'] }}">
-                                <span class="w-1.5 h-1.5 rounded-full {{ $prio['dot'] }}"></span>
-                                {{ $prio['label'] }}
-                            </span>
-                        </td>
-                        <td class="py-sm px-md">
                             <div class="flex items-center gap-sm">
                                 <div class="w-7 h-7 bg-surface-container-highest rounded-full flex items-center justify-center text-on-surface font-bold text-[10px]">
                                     {{ strtoupper(substr($incident->user?->name ?? '?', 0, 2)) }}
@@ -212,9 +125,6 @@
                         <td class="py-sm px-md text-secondary whitespace-nowrap">
                             {{ $incident->reported_at?->format('d M Y, H:i') }}
                         </td>
-                        <td class="py-sm px-md">
-                            <span class="inline-block px-2 py-1 text-label-md font-label-md rounded border {{ $st['class'] }}">{{ $st['label'] }}</span>
-                        </td>
                         <td class="py-sm px-md text-right whitespace-nowrap">
                             <button type="button" @click="openDetail({{ $incident->id }})"
                                     class="p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors" title="Lihat Detail">
@@ -224,11 +134,11 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="py-xl px-md text-center text-secondary">
+                        <td colspan="7" class="py-xl px-md text-center text-secondary">
                             <div class="flex flex-col items-center gap-sm opacity-60">
                                 <span class="material-symbols-outlined text-[48px]">report_problem</span>
                                 <p class="text-body-md font-medium">Belum ada laporan insiden</p>
-                                @if(request()->hasAny(['search','status','category','priority','date']))
+                                @if(request()->hasAny(['search','category','date']))
                                     <p class="text-body-sm">Tidak ada hasil untuk filter yang dipilih. <a href="{{ route('incidents.index') }}" class="text-primary underline">Reset filter</a></p>
                                 @else
                                     <p class="text-body-sm">Laporan insiden dari petugas akan tampil di sini.</p>
@@ -306,19 +216,8 @@
             </div>
             <!-- Modal Body -->
             <div class="p-md space-y-md">
-                <!-- Status, Prioritas, Kategori -->
+                <!-- Kategori -->
                 <div class="flex flex-wrap gap-sm">
-                    <template x-if="detail">
-                        <span class="inline-block px-2 py-1 text-label-md font-label-md rounded border"
-                              :class="detail.status_class" x-text="detail.status_label"></span>
-                    </template>
-                    <template x-if="detail">
-                        <span class="inline-flex items-center gap-xs px-2 py-1 text-label-md font-label-md rounded-full font-bold"
-                              :class="detail.priority_class">
-                            <span class="w-1.5 h-1.5 rounded-full" :class="detail.priority_dot"></span>
-                            <span x-text="detail.priority_label"></span>
-                        </span>
-                    </template>
                     <template x-if="detail">
                         <span class="inline-flex items-center gap-xs px-2 py-1 text-label-md font-label-md rounded border"
                               :class="detail.category_class" x-text="detail.category_label"></span>

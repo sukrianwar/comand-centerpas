@@ -74,6 +74,8 @@
         {{-- Form --}}
         <form x-ref="form" x-show="!success" @submit.prevent="submit()" class="flex min-h-0 flex-1 flex-col">
             <div x-ref="formBody" class="flex-1 space-y-md overflow-y-auto p-md">
+                <input type="hidden" name="priority" value="medium">
+
                 <div x-show="generalError"
                      class="flex items-start gap-sm rounded-xl border border-red-200 bg-red-50 px-sm py-xs text-body-sm text-red-800">
                     <span class="material-symbols-outlined flex-shrink-0 text-[18px] text-red-500">error</span>
@@ -111,46 +113,27 @@
                     <p x-show="errors.title" x-text="errors.title?.[0]" class="mt-1 text-[11px] text-red-600"></p>
                 </div>
 
-                {{-- Area + Prioritas --}}
-                <div class="grid grid-cols-1 gap-sm sm:grid-cols-2">
-                    <div>
-                        <label for="incident-area" class="mb-xs block text-body-sm font-bold text-on-surface">
-                            Area <span class="text-red-500">*</span>
-                        </label>
-                        <select id="incident-area" name="area_id" x-model="form.area_id" required
-                                :disabled="areas.length === 0"
-                                class="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:opacity-50">
-                            <option value="">Pilih area...</option>
-                            @foreach($areas as $area)
-                                <option value="{{ $area['id'] }}">{{ $area['name'] }}</option>
-                            @endforeach
-                        </select>
-                        <p x-show="suggestedAreaId && form.area_id === suggestedAreaId"
-                           class="mt-1 text-[11px] text-secondary">
-                            Area disarankan dari jadwal patroli aktif.
-                        </p>
-                        <p x-show="areas.length === 0" class="mt-1 text-[11px] text-red-600">
-                            Belum ada area. Hubungi admin terlebih dahulu.
-                        </p>
-                        <p x-show="errors.area_id" x-text="errors.area_id?.[0]" class="mt-1 text-[11px] text-red-600"></p>
-                    </div>
-
-                    <div>
-                        <span class="mb-xs block text-body-sm font-bold text-on-surface">
-                            Prioritas <span class="text-red-500">*</span>
-                        </span>
-                        <div class="grid grid-cols-4 gap-xs">
-                            @foreach(\App\Models\Incident::PRIORITIES as $value => $label)
-                            <label class="cursor-pointer">
-                                <input type="radio" name="priority" value="{{ $value }}" x-model="form.priority" class="peer sr-only">
-                                <span class="block rounded-lg border border-outline-variant bg-surface-container-lowest px-1 py-xs text-center text-[10px] font-bold uppercase tracking-wide text-secondary transition-all peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary">
-                                    {{ $label }}
-                                </span>
-                            </label>
-                            @endforeach
-                        </div>
-                        <p x-show="errors.priority" x-text="errors.priority?.[0]" class="mt-1 text-[11px] text-red-600"></p>
-                    </div>
+                {{-- Area --}}
+                <div>
+                    <label for="incident-area" class="mb-xs block text-body-sm font-bold text-on-surface">
+                        Area <span class="text-red-500">*</span>
+                    </label>
+                    <select id="incident-area" name="area_id" x-model="form.area_id" required
+                            :disabled="areas.length === 0"
+                            class="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:opacity-50">
+                        <option value="">Pilih area...</option>
+                        @foreach($areas as $area)
+                            <option value="{{ $area['id'] }}">{{ $area['name'] }}</option>
+                        @endforeach
+                    </select>
+                    <p x-show="suggestedAreaId && form.area_id === suggestedAreaId"
+                       class="mt-1 text-[11px] text-secondary">
+                        Area disarankan dari jadwal patroli aktif.
+                    </p>
+                    <p x-show="areas.length === 0" class="mt-1 text-[11px] text-red-600">
+                        Belum ada area. Hubungi admin terlebih dahulu.
+                    </p>
+                    <p x-show="errors.area_id" x-text="errors.area_id?.[0]" class="mt-1 text-[11px] text-red-600"></p>
                 </div>
 
                 {{-- Deskripsi --}}
