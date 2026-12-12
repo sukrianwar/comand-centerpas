@@ -54,6 +54,8 @@ Route::middleware(['auth', 'commandcenter'])->group(function () {
 
     // ── Resource routes Command Center ──────────────────────────────────────
     Route::resource('patrol-schedules', PatrolScheduleController::class);
+    Route::get('patrol-schedules/{patrol_schedule}/labels', [PatrolScheduleController::class, 'labels'])
+        ->name('patrol-schedules.labels');
     Route::resource('areas', AreaController::class);
     Route::get('areas/{area}/checkpoints/labels', [CheckpointController::class, 'labels'])
         ->name('areas.checkpoints.labels');

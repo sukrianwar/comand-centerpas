@@ -166,6 +166,14 @@
                             <span class="material-symbols-outlined text-[20px]">visibility</span>
                         </button>
 
+                        @if($schedule->checkpoints->contains(fn ($checkpoint) => $checkpoint->status === 'active' && filled($checkpoint->barcode)))
+                        {{-- Cetak Label QR --}}
+                        <a href="{{ route('patrol-schedules.labels', $schedule) }}"
+                           class="inline-flex p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors" title="Cetak Label QR">
+                            <span class="material-symbols-outlined text-[20px]">qr_code_2</span>
+                        </a>
+                        @endif
+
                         @can('update', $schedule)
                         {{-- Edit --}}
                         <a href="{{ route('patrol-schedules.edit', $schedule) }}"

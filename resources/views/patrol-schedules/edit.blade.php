@@ -384,6 +384,13 @@
                         <span class="material-symbols-outlined text-[18px]">save</span>
                         Update Jadwal
                     </button>
+                    @if($patrolSchedule->checkpoints->contains(fn ($checkpoint) => $checkpoint->status === 'active' && filled($checkpoint->barcode)))
+                    <a href="{{ route('patrol-schedules.labels', $patrolSchedule) }}"
+                       class="w-full flex items-center justify-center gap-sm py-sm px-md rounded-xl text-body-sm font-semibold border border-outline-variant text-secondary hover:bg-surface-container transition-colors">
+                        <span class="material-symbols-outlined text-[18px]">qr_code_2</span>
+                        Cetak Label QR
+                    </a>
+                    @endif
                     <a href="{{ route('patrol-schedules.index') }}"
                        class="w-full flex items-center justify-center gap-sm py-sm px-md rounded-xl text-body-sm font-medium border border-outline-variant text-secondary hover:bg-surface-container transition-colors text-center">
                         Batal

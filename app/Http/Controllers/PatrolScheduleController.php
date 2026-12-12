@@ -138,6 +138,24 @@ class PatrolScheduleController extends Controller
     }
 
     /**
+     * Halaman cetak label QR checkpoint pada satu jadwal patroli.
+     */
+    public function labels(PatrolSchedule $patrolSchedule): View
+    {
+        Gate::authorize('view', $patrolSchedule);
+
+        $patrolSchedule->load(['area', 'areas', 'shiftMaster', 'days']);
+
+        $checkpoints = $patrolSchedule->checkpoints()
+            ->where('checkpoints.status', 'active')
+            ->whereNotNull('checkpoints.barcode')
+            ->with('area:id,area_name')
+            ->get();
+
+        return view('patrol-schedules.labels', compact('patrolSchedule', 'checkpoints'));
+    }
+
+    /**
      * Halaman form edit jadwal yang sudah ada.
      */
     public function edit(PatrolSchedule $patrolSchedule): View

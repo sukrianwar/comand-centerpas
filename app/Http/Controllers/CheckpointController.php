@@ -111,6 +111,7 @@ class CheckpointController extends Controller
         $checkpoints = $area->checkpoints()
             ->where('status', 'active')
             ->whereNotNull('barcode')
+            ->with('area:id,area_name')
             ->orderBy('checkpoint_name')
             ->get();
 
