@@ -169,13 +169,13 @@ test('insiden offline idempoten dan memakai captured_at sebagai reported_at', fu
 
     $this->actingAs($guard)
         ->post(route('member.incidents.sync'), $payload + [
-            'photo' => UploadedFile::fake()->image('insiden-offline.png'),
+            'photos' => offlineSyncPhotos(2),
         ], ['Accept' => 'application/json'])
         ->assertCreated();
 
     $this->actingAs($guard)
         ->post(route('member.incidents.sync'), $payload + [
-            'photo' => UploadedFile::fake()->image('insiden-offline.png'),
+            'photos' => offlineSyncPhotos(2),
         ], ['Accept' => 'application/json'])
         ->assertCreated();
 
@@ -185,7 +185,10 @@ test('insiden offline idempoten dan memakai captured_at sebagai reported_at', fu
 
     expect($incident->reported_at->toDateTimeString())->toBe('2026-11-19 09:30:00')
         ->and($incident->synced_at)->not->toBeNull()
-        ->and($incident->client_uuid)->toBe($uuid);
+        ->and($incident->client_uuid)->toBe($uuid)
+        ->and($incident->photos()->count())->toBe(2);
+
+    $this->assertDatabaseCount('file_storage', 2);
 });
 
 test('offline bootstrap menyediakan jadwal, checkpoint, dan area untuk cache PWA', function () {

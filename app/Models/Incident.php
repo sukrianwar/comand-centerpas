@@ -103,4 +103,14 @@ class Incident extends Model
     {
         return $this->hasMany(IncidentStatusHistory::class, 'incident_id');
     }
+
+    /**
+     * Foto bukti insiden (multi-foto via tabel file_storage).
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(FileStorage::class, 'reference_id')
+            ->where('reference_table', 'incidents')
+            ->orderBy('id');
+    }
 }

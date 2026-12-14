@@ -36,7 +36,7 @@ class EvidenceController extends Controller
     /**
      * Sajikan foto bukti insiden dari private storage.
      */
-    public function incidentPhoto(Request $request, Incident $incident)
+    public function incidentPhoto(Request $request, Incident $incident, int $index = 0)
     {
         $user = $request->user();
 
@@ -45,11 +45,16 @@ class EvidenceController extends Controller
             403
         );
 
-        abort_unless(
-            $incident->photo && Storage::disk('local')->exists($incident->photo),
-            404
-        );
+        $photos = $incident->photos()->get();
+        $path = $photos->get($index)?->file_path;
 
-        return Storage::disk('local')->response($incident->photo);
+        // Fallback ke kolom lama untuk insiden yang dibuat sebelum multi-foto.
+        if (! $path && $index === 0) {
+            $path = $incident->photo;
+        }
+
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path);
     }
 }

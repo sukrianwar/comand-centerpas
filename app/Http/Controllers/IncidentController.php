@@ -15,7 +15,7 @@ class IncidentController extends Controller
     {
         $this->authorize('viewAny', Incident::class);
 
-        $query = Incident::with(['user', 'area', 'statusHistory.user'])
+        $query = Incident::with(['user', 'area', 'statusHistory.user', 'photos'])
             ->orderByDesc('reported_at');
 
         // ── Pencarian (judul, nama pelapor) ─────────────────────────────────

@@ -162,7 +162,10 @@ export async function enqueueScan(payload) {
 }
 
 export async function enqueueIncident(payload) {
-    const photo = await compressImage(payload.photo);
+    const sourcePhotos = payload.photos?.length
+        ? payload.photos
+        : (payload.photo ? [payload.photo] : []);
+    const photos = await Promise.all(sourcePhotos.map((photo) => compressImage(photo)));
 
     const item = {
         clientUuid: payload.clientUuid || newUuid(),
@@ -174,7 +177,9 @@ export async function enqueueIncident(payload) {
         description: payload.description,
         latitude: payload.latitude ?? null,
         longitude: payload.longitude ?? null,
-        photo,
+        photos,
+        // Kompatibilitas item lama yang masih membaca field foto tunggal.
+        photo: photos[0] ?? null,
         capturedAt: payload.capturedAt || formatDateTime(),
         status: 'pending',
         attempts: 0,
@@ -300,6 +305,21 @@ async function syncScan(item) {
 }
 
 async function syncIncident(item) {
+    const photos = item.photos?.length
+        ? item.photos
+        : (item.photo ? [item.photo] : []);
+
+    if (photos.length < 2) {
+        await db.incidents.update(item.id, {
+            status: 'failed',
+            attempts: item.attempts + 1,
+            lastError: 'Laporan tersimpan hanya memiliki 1 foto. Buat laporan baru dengan minimal 2 foto.',
+        });
+        notify();
+
+        return 'failed';
+    }
+
     await db.incidents.update(item.id, { status: 'syncing', lastError: null });
     notify();
 
@@ -317,9 +337,9 @@ async function syncIncident(item) {
         form.append('longitude', item.longitude);
     }
 
-    if (item.photo) {
-        form.append('photo', item.photo, item.photo.name || 'foto-insiden.jpg');
-    }
+    photos.forEach((photo, index) => {
+        form.append('photos[]', photo, photo.name || `foto-insiden-${index + 1}.jpg`);
+    });
 
     let response;
     let data = {};

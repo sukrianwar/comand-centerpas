@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreIncidentRequest;
 use App\Models\Area;
+use App\Models\FileStorage;
 use App\Models\Incident;
 use App\Models\IncidentStatusHistory;
 use App\Support\PhotoWatermark;
@@ -36,18 +37,23 @@ class MemberIncidentController extends Controller
             ], 201);
         }
 
-        $photoPath = $request->file('photo')->store('incident-photos', 'local');
-
         $areaName = Area::whereKey($validated['area_id'])->value('area_name') ?? 'Laporan Insiden';
 
-        PhotoWatermark::apply(
-            Storage::disk('local')->path($photoPath),
-            $areaName,
-            $capturedAt
-        );
+        $storedPaths = [];
 
         try {
-            $incident = DB::transaction(function () use ($request, $validated, $photoPath, $capturedAt, $clientUuid) {
+            foreach ($request->file('photos') as $photo) {
+                $path = $photo->store('incident-photos', 'local');
+                $storedPaths[] = $path;
+
+                PhotoWatermark::apply(
+                    Storage::disk('local')->path($path),
+                    $areaName,
+                    $capturedAt
+                );
+            }
+
+            $incident = DB::transaction(function () use ($request, $validated, $storedPaths, $capturedAt, $clientUuid) {
                 $incident = Incident::create([
                     'client_uuid' => $clientUuid,
                     'user_id' => $request->user()->id,
@@ -55,7 +61,8 @@ class MemberIncidentController extends Controller
                     'title' => $validated['title'],
                     'category' => $validated['category'],
                     'description' => $validated['description'],
-                    'photo' => $photoPath,
+                    // Kolom lama diisi foto pertama untuk kompatibilitas data lama.
+                    'photo' => $storedPaths[0],
                     'latitude' => $validated['latitude'] ?? null,
                     'longitude' => $validated['longitude'] ?? null,
                     'priority' => $validated['priority'],
@@ -64,6 +71,21 @@ class MemberIncidentController extends Controller
                     'reported_at' => $capturedAt,
                     'synced_at' => now(),
                 ]);
+
+                foreach ($storedPaths as $path) {
+                    FileStorage::create([
+                        'file_name' => basename($path),
+                        'file_path' => $path,
+                        'file_type' => 'photo',
+                        'file_size' => (int) ceil(Storage::disk('local')->size($path) / 1024),
+                        'uploaded_by' => $request->user()->id,
+                        'reference_table' => 'incidents',
+                        'reference_id' => $incident->id,
+                        'taken_at' => $capturedAt,
+                        'taken_lat' => $validated['latitude'] ?? null,
+                        'taken_lng' => $validated['longitude'] ?? null,
+                    ]);
+                }
 
                 IncidentStatusHistory::create([
                     'incident_id' => $incident->id,
@@ -76,7 +98,9 @@ class MemberIncidentController extends Controller
                 return $incident;
             });
         } catch (Throwable $exception) {
-            Storage::disk('local')->delete($photoPath);
+            if ($storedPaths !== []) {
+                Storage::disk('local')->delete($storedPaths);
+            }
 
             throw $exception;
         }

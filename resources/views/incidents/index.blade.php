@@ -25,7 +25,9 @@
             'coords'         => $i->latitude !== null && $i->longitude !== null
                 ? trim($i->latitude) . ', ' . trim($i->longitude)
                 : null,
-            'photo_url'      => $i->photo ? route('media.incident', $i) : null,
+            'photo_urls'     => $i->photos->isNotEmpty()
+                ? $i->photos->values()->map(fn ($photo, $index) => route('media.incident', [$i, $index]))->all()
+                : ($i->photo ? [route('media.incident', $i)] : []),
             'category_label' => $ca['label'] ?? \App\Models\Incident::CATEGORIES[$i->category] ?? $i->category,
             'category_class' => $ca['class'],
             'history'        => $i->statusHistory->map(fn ($h) => [
@@ -252,12 +254,19 @@
                 </div>
 
                 <!-- Bukti Foto -->
-                <div x-show="detail && detail.photo_url">
-                    <p class="text-label-md font-label-md text-secondary mb-xs">Bukti Foto</p>
-                    <template x-if="detail && detail.photo_url">
-                        <img :src="detail.photo_url" alt="Bukti foto insiden"
-                             class="w-48 h-48 object-cover rounded-lg border border-outline-variant">
-                    </template>
+                <div x-show="detail && detail.photo_urls.length > 0">
+                    <p class="text-label-md font-label-md text-secondary mb-xs">
+                        Bukti Foto
+                        <span x-text="detail ? `(${detail.photo_urls.length})` : ''"></span>
+                    </p>
+                    <div class="grid grid-cols-2 gap-sm sm:grid-cols-3">
+                        <template x-for="(url, index) in (detail ? detail.photo_urls : [])" :key="url">
+                            <a :href="url" target="_blank" rel="noopener">
+                                <img :src="url" :alt="`Bukti foto insiden ${index + 1}`"
+                                     class="aspect-square w-full object-cover rounded-lg border border-outline-variant">
+                            </a>
+                        </template>
+                    </div>
                 </div>
 
                 <!-- Timeline / Lifecycle -->

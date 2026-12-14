@@ -140,7 +140,8 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('index')
         ->name('media.patrol-log');
 
-    Route::get('/media/incident/{incident}', [EvidenceController::class, 'incidentPhoto'])
+    Route::get('/media/incident/{incident}/{index?}', [EvidenceController::class, 'incidentPhoto'])
+        ->whereNumber('index')
         ->name('media.incident');
 
     // Harus di luar restrict.guard agar Security Guard hasil impersonasi bisa kembali.

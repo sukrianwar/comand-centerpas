@@ -154,27 +154,40 @@
                         Foto Bukti <span class="text-red-500">*</span>
                     </span>
 
-                    <template x-if="photoPreview">
-                        <div class="relative mb-sm inline-block">
-                            <img :src="photoPreview" alt="Preview foto bukti"
-                                 class="h-36 w-36 rounded-xl border border-outline-variant object-cover">
-                            <button type="button" @click="clearPhoto()"
-                                    class="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow-md"
-                                    aria-label="Hapus foto">
-                                <span class="material-symbols-outlined text-[16px]">close</span>
-                            </button>
+                    <template x-if="photoPreviews.length > 0">
+                        <div class="mb-sm grid grid-cols-3 gap-xs">
+                            <template x-for="(preview, index) in photoPreviews" :key="preview.url">
+                                <div class="relative">
+                                    <img :src="preview.url" :alt="`Preview foto bukti ${index + 1}`"
+                                         class="aspect-square w-full rounded-xl border border-outline-variant object-cover">
+                                    <button type="button" @click="removePhoto(index)"
+                                            :disabled="isSubmitting || isCompressing"
+                                            class="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow-md disabled:opacity-50"
+                                            aria-label="Hapus foto">
+                                        <span class="material-symbols-outlined text-[16px]">close</span>
+                                    </button>
+                                </div>
+                            </template>
                         </div>
                     </template>
 
-                    <label class="inline-flex cursor-pointer items-center gap-sm rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm font-semibold text-on-surface transition-colors hover:bg-surface-container">
+                    <label class="inline-flex cursor-pointer items-center gap-sm rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-xs text-body-sm font-semibold text-on-surface transition-colors hover:bg-surface-container"
+                           :class="(photos.length >= MAX_PHOTOS || isCompressing) ? 'opacity-50 pointer-events-none' : ''">
                         <span class="material-symbols-outlined text-[20px] text-primary">photo_camera</span>
-                        <span x-text="photoName ? 'Ganti Foto' : 'Ambil Foto'"></span>
-                        <input x-ref="photoInput" type="file" name="photo"
-                               accept="image/jpeg,image/png,image/webp" capture="environment"
-                               class="hidden" @change="onPhotoSelected($event)">
+                        <span x-text="isCompressing ? 'Mengompres...' : (photos.length === 0 ? 'Ambil Foto' : 'Tambah Foto')"></span>
+                        <input x-ref="photoInput" type="file" name="photos[]"
+                               accept="image/jpeg,image/png,image/webp" capture="environment" multiple
+                               class="hidden" @change="onPhotosSelected($event)">
                     </label>
-                    <p class="mt-1 text-[11px] text-secondary">Wajib. Format JPEG/PNG/WebP, maksimal 5 MB.</p>
-                    <p x-show="errors.photo" x-text="errors.photo?.[0]" class="mt-1 text-[11px] text-red-600"></p>
+                    <p class="mt-1 text-[11px] text-secondary">
+                        Wajib 2–5 foto. Foto otomatis dikompres, maksimal 5 MB per foto.
+                        <span class="font-semibold text-on-surface" x-text="`(${photos.length}/${MAX_PHOTOS})`"></span>
+                    </p>
+                    <p x-show="photos.length > 0 && photos.length < MIN_PHOTOS"
+                       class="mt-1 text-[11px] font-semibold text-amber-700">
+                        Kurang <span x-text="MIN_PHOTOS - photos.length"></span> foto lagi (minimal 2).
+                    </p>
+                    <p x-show="errors.photos" x-text="errors.photos?.[0]" class="mt-1 text-[11px] text-red-600"></p>
                 </div>
 
             </div>
@@ -215,8 +228,11 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
         errors: {},
         generalError: '',
         success: null,
-        photoPreview: null,
-        photoName: '',
+        photos: [],
+        photoPreviews: [],
+        isCompressing: false,
+        MIN_PHOTOS: 2,
+        MAX_PHOTOS: 5,
         lastFocused: null,
         mainOverflow: '',
 
@@ -248,7 +264,7 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
             this.errors = {};
             this.generalError = '';
             this.success = null;
-            this.clearPhoto();
+            this.resetPhotos();
         },
 
         resetForAnother() {
@@ -256,60 +272,114 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
             this.$nextTick(() => this.$refs.titleInput?.focus());
         },
 
-        clearPhoto() {
-            if (this.photoPreview) {
-                URL.revokeObjectURL(this.photoPreview);
+        removePhoto(index) {
+            if (this.isSubmitting || this.isCompressing) {
+                return;
             }
 
-            this.photoPreview = null;
-            this.photoName = '';
+            const preview = this.photoPreviews[index];
+
+            if (preview) {
+                URL.revokeObjectURL(preview.url);
+            }
+
+            this.photos.splice(index, 1);
+            this.photoPreviews.splice(index, 1);
+            this.errors = Object.fromEntries(
+                Object.entries(this.errors).filter(([key]) => key !== 'photos')
+            );
+        },
+
+        resetPhotos() {
+            this.photoPreviews.forEach((preview) => URL.revokeObjectURL(preview.url));
+            this.photos = [];
+            this.photoPreviews = [];
 
             if (this.$refs.photoInput) {
                 this.$refs.photoInput.value = '';
             }
         },
 
-        onPhotoSelected(event) {
-            const file = event.target.files?.[0];
+        async onPhotosSelected(event) {
+            const files = Array.from(event.target.files || []);
 
-            if (!file) {
-                this.clearPhoto();
+            // Reset input agar file yang sama bisa dipilih lagi.
+            event.target.value = '';
+
+            if (!files.length) {
                 return;
             }
 
-            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                this.clearPhoto();
-                this.errors = { ...this.errors, photo: ['Format foto harus JPEG, PNG, atau WebP.'] };
+            const remaining = Math.max(this.MAX_PHOTOS - this.photos.length, 0);
+
+            if (remaining === 0) {
+                this.errors = { ...this.errors, photos: [`Maksimal ${this.MAX_PHOTOS} foto bukti.`] };
                 return;
             }
 
-            if (file.size > 5 * 1024 * 1024) {
-                this.clearPhoto();
-                this.errors = { ...this.errors, photo: ['Ukuran foto maksimal 5 MB.'] };
-                return;
+            if (files.length > remaining) {
+                this.errors = { ...this.errors, photos: [`Maksimal ${this.MAX_PHOTOS} foto bukti.`] };
+            } else {
+                this.errors = Object.fromEntries(
+                    Object.entries(this.errors).filter(([key]) => key !== 'photos')
+                );
             }
 
-            if (this.photoPreview) {
-                URL.revokeObjectURL(this.photoPreview);
-            }
+            const accepted = files.slice(0, remaining);
 
-            this.photoPreview = URL.createObjectURL(file);
-            this.photoName = file.name;
-            this.errors = Object.fromEntries(
-                Object.entries(this.errors).filter(([key]) => key !== 'photo')
-            );
+            this.isCompressing = true;
+
+            try {
+                for (const file of accepted) {
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                        this.errors = { ...this.errors, photos: ['Format foto harus JPEG, PNG, atau WebP.'] };
+                        continue;
+                    }
+
+                    // Kompres seluruh foto sebelum upload/antrean offline.
+                    const compressed = window.OfflineQueue?.compressImage
+                        ? await window.OfflineQueue.compressImage(file)
+                        : file;
+
+                    if (compressed.size > 5 * 1024 * 1024) {
+                        this.errors = { ...this.errors, photos: ['Ukuran foto maksimal 5 MB.'] };
+                        continue;
+                    }
+
+                    this.photos.push(compressed);
+                    this.photoPreviews.push({
+                        url: URL.createObjectURL(compressed),
+                        name: compressed.name,
+                    });
+                }
+            } finally {
+                this.isCompressing = false;
+            }
         },
 
         async submit() {
-            if (this.isSubmitting) {
+            if (this.isSubmitting || this.isCompressing) {
                 return;
             }
 
             this.generalError = '';
             this.errors = {};
 
-            if (!this.$refs.photoInput?.files?.length) {
-                this.errors = { ...this.errors, photo: ['Foto bukti wajib diunggah.'] };
+            if (this.photos.length < this.MIN_PHOTOS) {
+                this.errors = {
+                    ...this.errors,
+                    photos: [`Foto bukti minimal ${this.MIN_PHOTOS} foto.`],
+                };
+                this.generalError = 'Periksa kembali isian laporan.';
+                this.scrollToTop();
+                return;
+            }
+
+            if (this.photos.length > this.MAX_PHOTOS) {
+                this.errors = {
+                    ...this.errors,
+                    photos: [`Foto bukti maksimal ${this.MAX_PHOTOS} foto.`],
+                };
                 this.generalError = 'Periksa kembali isian laporan.';
                 this.scrollToTop();
                 return;
@@ -328,6 +398,10 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
             this.isSubmitting = true;
 
             const formData = new FormData(this.$refs.form);
+
+            this.photos.forEach((photo, index) => {
+                formData.append('photos[]', photo, photo.name || `foto-insiden-${index + 1}.jpg`);
+            });
 
             if (capturedAt) {
                 formData.append('captured_at', capturedAt);
@@ -378,7 +452,7 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
                 }
 
                 this.success = data.incident;
-                this.clearPhoto();
+                this.resetPhotos();
             } finally {
                 this.isSubmitting = false;
             }
@@ -393,8 +467,6 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
                 return;
             }
 
-            const photo = this.$refs.photoInput?.files?.[0] ?? null;
-
             try {
                 await queue.enqueueIncident({
                     clientUuid,
@@ -403,12 +475,12 @@ window.memberIncidentForm = function (areas, suggestedAreaId) {
                     priority: this.form.priority,
                     areaId: this.form.area_id,
                     description: this.form.description,
-                    photo,
+                    photos: this.photos,
                     capturedAt,
                 });
 
                 this.success = { code: null, offline: true };
-                this.clearPhoto();
+                this.resetPhotos();
             } catch (error) {
                 this.generalError = 'Gagal menyimpan laporan ke perangkat. Coba lagi.';
                 this.scrollToTop();

@@ -2,6 +2,7 @@
 
 use App\Models\Area;
 use App\Models\Checkpoint;
+use App\Models\FileStorage;
 use App\Models\Incident;
 use App\Models\PatrolLog;
 use App\Models\PatrolSchedule;
@@ -107,6 +108,50 @@ test('incident evidence is private and only accessible to reporter or command ce
     $this->actingAs($otherGuard)->get(route('media.incident', $incident))->assertForbidden();
     $this->actingAs($reporter)->get(route('media.incident', $incident))->assertOk();
     $this->actingAs($admin)->get(route('media.incident', $incident))->assertOk();
+});
+
+test('incident evidence supports multiple photos with private index access', function () {
+    Storage::fake('local');
+
+    $reporter = securityTestUser('Security Guard');
+    $otherGuard = securityTestUser('Security Guard');
+    $admin = securityTestUser('Admin');
+    $area = Area::create(['area_name' => 'Area Incident Multi', 'area_code' => 'INC-02']);
+
+    $paths = ['incident-photos/secure-1.jpg', 'incident-photos/secure-2.jpg'];
+
+    foreach ($paths as $path) {
+        Storage::disk('local')->put($path, 'incident-evidence');
+    }
+
+    $incident = Incident::create([
+        'user_id' => $reporter->id,
+        'area_id' => $area->id,
+        'title' => 'Insiden Multi Foto',
+        'category' => 'lainnya',
+        'description' => 'Bukti privat multi foto',
+        'photo' => $paths[0],
+        'priority' => 'medium',
+        'status' => 'new',
+        'reported_at' => now(),
+    ]);
+
+    foreach ($paths as $path) {
+        FileStorage::create([
+            'file_name' => basename($path),
+            'file_path' => $path,
+            'file_type' => 'photo',
+            'reference_table' => 'incidents',
+            'reference_id' => $incident->id,
+            'uploaded_by' => $reporter->id,
+        ]);
+    }
+
+    $this->get(route('media.incident', [$incident, 1]))->assertRedirect(route('login'));
+    $this->actingAs($otherGuard)->get(route('media.incident', [$incident, 1]))->assertForbidden();
+    $this->actingAs($reporter)->get(route('media.incident', [$incident, 1]))->assertOk();
+    $this->actingAs($admin)->get(route('media.incident', [$incident, 1]))->assertOk();
+    $this->actingAs($reporter)->get(route('media.incident', [$incident, 9]))->assertNotFound();
 });
 
 test('incident submissions are rate limited', function () {

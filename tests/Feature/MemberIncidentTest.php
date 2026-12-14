@@ -34,13 +34,16 @@ function memberIncidentPayload(Area $area, array $overrides = []): array
         'priority' => 'high',
         'area_id' => $area->id,
         'description' => 'Pipa bocor dan air menggenangi area parkir kendaraan operasional.',
-        'photo' => UploadedFile::fake()->image('bukti-insiden.png', 800, 600),
+        'photos' => [
+            UploadedFile::fake()->image('bukti-insiden-1.png', 800, 600),
+            UploadedFile::fake()->image('bukti-insiden-2.png', 800, 600),
+        ],
         'latitude' => -6.2000000,
         'longitude' => 106.8166667,
     ], $overrides);
 }
 
-test('member can submit an incident report with photo and initial history', function () {
+test('member can submit an incident report with photos and initial history', function () {
     Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
@@ -56,15 +59,27 @@ test('member can submit an incident report with photo and initial history', func
         ->assertJsonStructure(['incident' => ['id', 'code', 'title']]);
 
     $incident = Incident::firstOrFail();
+    $photos = $incident->photos()->get();
 
-    expect($incident->user_id)->toBe($guard->id);
-    expect($incident->area_id)->toBe($area->id);
-    expect($incident->status)->toBe('new');
-    expect($incident->sync_status)->toBe('synced');
-    expect($incident->photo)->toStartWith('incident-photos/');
-    expect($incident->reported_at)->not->toBeNull();
+    expect($incident->user_id)->toBe($guard->id)
+        ->and($incident->area_id)->toBe($area->id)
+        ->and($incident->status)->toBe('new')
+        ->and($incident->sync_status)->toBe('synced')
+        ->and($incident->photo)->toStartWith('incident-photos/')
+        ->and($incident->reported_at)->not->toBeNull()
+        ->and($photos)->toHaveCount(2)
+        ->and($photos->first()->file_path)->toBe($incident->photo);
 
     Storage::disk('local')->assertExists($incident->photo);
+    $photos->each(fn ($photo) => Storage::disk('local')->assertExists($photo->file_path));
+
+    $this->assertDatabaseCount('file_storage', 2);
+    $this->assertDatabaseHas('file_storage', [
+        'reference_table' => 'incidents',
+        'reference_id' => $incident->id,
+        'file_type' => 'photo',
+        'uploaded_by' => $guard->id,
+    ]);
 
     $this->assertDatabaseHas('incident_status_history', [
         'incident_id' => $incident->id,
@@ -75,20 +90,39 @@ test('member can submit an incident report with photo and initial history', func
     $response->assertJsonPath('incident.code', '#INC-'.str_pad((string) $incident->id, 3, '0', STR_PAD_LEFT));
 });
 
-test('photo is required to submit an incident report', function () {
+test('incident report requires at least two photos and rejects more than five', function () {
     Storage::fake('local');
 
     $guard = memberIncidentUserWithRole('Security Guard');
     $area = memberIncidentArea();
-    $payload = memberIncidentPayload($area);
-    unset($payload['photo']);
+
+    $withoutPhotos = memberIncidentPayload($area);
+    unset($withoutPhotos['photos']);
 
     $this->actingAs($guard)
-        ->post(route('member.incidents.store'), $payload, ['Accept' => 'application/json'])
+        ->post(route('member.incidents.store'), $withoutPhotos, ['Accept' => 'application/json'])
         ->assertStatus(422)
-        ->assertJsonValidationErrors('photo');
+        ->assertJsonValidationErrors('photos');
+
+    $this->actingAs($guard)
+        ->post(route('member.incidents.store'), memberIncidentPayload($area, [
+            'photos' => [UploadedFile::fake()->image('bukti-insiden-1.png', 800, 600)],
+        ]), ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('photos');
+
+    $this->actingAs($guard)
+        ->post(route('member.incidents.store'), memberIncidentPayload($area, [
+            'photos' => array_map(
+                fn (int $index) => UploadedFile::fake()->image("bukti-insiden-{$index}.png", 800, 600),
+                range(1, 6)
+            ),
+        ]), ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('photos');
 
     expect(Incident::count())->toBe(0);
+    $this->assertDatabaseCount('file_storage', 0);
 });
 
 test('incident report rejects invalid category and priority', function () {
@@ -170,12 +204,19 @@ test('foto insiden diberi watermark lokasi dan timestamp', function () {
     $photo = new UploadedFile($path, 'bukti-insiden.png', 'image/png', null, true);
 
     $this->actingAs($guard)
-        ->post(route('member.incidents.store'), memberIncidentPayload($area, ['photo' => $photo]), [
+        ->post(route('member.incidents.store'), memberIncidentPayload($area, [
+            'photos' => [
+                $photo,
+                UploadedFile::fake()->image('bukti-insiden-2.png', 800, 600),
+            ],
+        ]), [
             'Accept' => 'application/json',
         ])
         ->assertCreated();
 
-    $storedPath = Storage::disk('local')->path(Incident::firstOrFail()->photo);
+    $storedPath = Storage::disk('local')->path(
+        Incident::firstOrFail()->photos()->firstOrFail()->file_path
+    );
     $watermarked = imagecreatefrompng($storedPath);
     $pixel = imagecolorat($watermarked, imagesx($watermarked) - 10, imagesy($watermarked) - 10);
     $rgb = imagecolorsforindex($watermarked, $pixel);
