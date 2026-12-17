@@ -121,40 +121,48 @@
                         <span class="mb-xs block text-label-md font-bold text-on-surface">
                             Foto Dokumentasi <span class="text-red-500">*</span>
                         </span>
-                        <div class="flex items-start gap-sm">
-                            <template x-if="itemPhotos[{{ $index }}]?.preview">
-                                <div class="relative">
-                                    <img :src="itemPhotos[{{ $index }}].preview" alt="Dokumentasi {{ $loop->iteration }}"
-                                         class="h-20 w-20 rounded-xl border border-outline-variant object-cover">
-                                    <button type="button" @click="removeItemPhoto({{ $index }})"
-                                            class="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md"
-                                            aria-label="Hapus foto dokumentasi">
-                                        <span class="material-symbols-outlined text-[14px]">close</span>
-                                    </button>
+                        <div class="flex flex-wrap items-start gap-sm">
+                            <template x-if="itemPhotos[{{ $index }}]?.previews?.length">
+                                <div class="flex flex-wrap gap-sm">
+                                    <template x-for="(preview, photoIndex) in itemPhotos[{{ $index }}].previews" :key="preview">
+                                        <div class="relative">
+                                            <img :src="preview" alt="Dokumentasi {{ $loop->iteration }}"
+                                                 class="h-20 w-20 rounded-xl border border-outline-variant object-cover">
+                                            <button type="button" @click="removeItemPhoto({{ $index }}, photoIndex)"
+                                                    class="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md"
+                                                    aria-label="Hapus foto dokumentasi">
+                                                <span class="material-symbols-outlined text-[14px]">close</span>
+                                            </button>
+                                        </div>
+                                    </template>
                                 </div>
                             </template>
                             <label class="inline-flex cursor-pointer items-center gap-xs rounded-xl border bg-surface px-sm py-xs text-body-sm font-semibold text-on-surface transition-colors hover:bg-surface-container"
                                    :class="[
                                        itemPhotos[{{ $index }}]?.compressing ? 'opacity-60 pointer-events-none' : '',
+                                       photoCount({{ $index }}) >= 3 ? 'opacity-50 pointer-events-none' : '',
                                        photoErrors[{{ $index }}] ? 'border-red-400' : 'border-outline-variant',
                                    ]">
                                 <span class="material-symbols-outlined text-[18px] text-primary"
                                       :class="itemPhotos[{{ $index }}]?.compressing ? 'animate-spin' : ''"
                                       x-text="itemPhotos[{{ $index }}]?.compressing ? 'progress_activity' : 'photo_camera'"></span>
-                                <span x-text="itemPhotos[{{ $index }}]?.compressing ? 'Mengompres...' : (itemPhotos[{{ $index }}] ? 'Ganti Foto' : 'Ambil Foto')"></span>
-                                <input type="file" name="answers[{{ $index }}][photo]"
-                                       accept="image/jpeg,image/png,image/webp" capture="environment"
+                                <span x-text="itemPhotos[{{ $index }}]?.compressing ? 'Mengompres...' : (photoCount({{ $index }}) > 0 ? 'Tambah Foto' : 'Ambil Foto')"></span>
+                                <input type="file" name="answers[{{ $index }}][photos][]"
+                                       accept="image/jpeg,image/png,image/webp" capture="environment" multiple
                                        aria-required="true"
                                        :aria-invalid="photoErrors[{{ $index }}] ? 'true' : 'false'"
                                        class="hidden"
                                        @change="onItemPhotoSelected($event, {{ $index }})">
                             </label>
                         </div>
-                        <p class="mt-1 text-[11px] text-secondary">Wajib 1 foto dokumentasi. Foto otomatis dikompres sebelum upload (maks. 5 MB).</p>
+                        <p class="mt-1 text-[11px] text-secondary">
+                            Wajib 1–3 foto dokumentasi. Foto otomatis dikompres sebelum upload (maks. 5 MB per foto).
+                            <span class="font-semibold text-on-surface" x-text="`(${photoCount({{ $index }})}/3)`"></span>
+                        </p>
                         <p class="mt-1 text-[11px] font-semibold text-red-600"
                            x-show="photoErrors[{{ $index }}]"
                            x-text="photoErrors[{{ $index }}]"></p>
-                        @error("answers.{$index}.photo") <p class="mt-1 text-[11px] text-red-600">{{ $message }}</p> @enderror
+                        @error("answers.{$index}.photos") <p class="mt-1 text-[11px] text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
             @endforeach
@@ -205,8 +213,23 @@ window.tankInspectionForm = function (itemCount) {
         submitNotice: '',
         itemCount: itemCount || 0,
 
+        photoCount(index) {
+            return (this.itemPhotos[index]?.files || []).length;
+        },
+
         isCompressing() {
             return Object.values(this.itemPhotos).some((item) => item?.compressing);
+        },
+
+        syncInputFiles(index, files) {
+            const input = document.querySelector(`input[name="answers[${index}][photos][]"]`);
+            if (!input) {
+                return;
+            }
+
+            const dt = new DataTransfer();
+            files.forEach((file) => dt.items.add(file));
+            input.files = dt.files;
         },
 
         clearPhotoError(index) {
@@ -224,11 +247,15 @@ window.tankInspectionForm = function (itemCount) {
             let firstInvalidIndex = null;
 
             for (let i = 0; i < this.itemCount; i++) {
-                const input = document.querySelector(`input[name="answers[${i}][photo]"]`);
-                const hasFile = input && input.files && input.files.length > 0;
+                const count = (this.itemPhotos[i]?.files || []).length;
 
-                if (!hasFile) {
+                if (count < 1) {
                     errors[i] = 'Foto dokumentasi wajib diunggah.';
+                    if (firstInvalidIndex === null) {
+                        firstInvalidIndex = i;
+                    }
+                } else if (count > 3) {
+                    errors[i] = 'Maksimal 3 foto dokumentasi per item.';
                     if (firstInvalidIndex === null) {
                         firstInvalidIndex = i;
                     }
@@ -277,73 +304,105 @@ window.tankInspectionForm = function (itemCount) {
 
         async onItemPhotoSelected(event, index) {
             const input = event.target;
-            const file = input.files?.[0];
+            const selected = Array.from(input.files || []);
+            input.value = '';
 
-            if (!file) {
+            if (!selected.length) {
                 return;
             }
 
-            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                alert('Format foto harus JPEG, PNG, atau WebP.');
-                input.value = '';
+            const currentFiles = this.itemPhotos[index]?.files || [];
+            const remaining = 3 - currentFiles.length;
+
+            if (remaining <= 0) {
+                alert('Maksimal 3 foto dokumentasi per item.');
                 return;
             }
 
-            const previousPreview = this.itemPhotos[index]?.preview ?? null;
+            if (selected.length > remaining) {
+                alert(`Maksimal 3 foto dokumentasi per item. Sisa slot: ${remaining}.`);
+            }
+
+            const incoming = selected.slice(0, remaining);
+            const previousPreviews = this.itemPhotos[index]?.previews || [];
+
             this.itemPhotos = {
                 ...this.itemPhotos,
-                [index]: { preview: previousPreview, compressing: true },
+                [index]: { files: currentFiles, previews: previousPreviews, compressing: true },
             };
 
-            try {
-                const compressed = window.OfflineQueue?.compressImage
-                    ? await window.OfflineQueue.compressImage(file)
-                    : file;
+            const newFiles = [];
+            const newPreviews = [];
 
-                if (compressed.size > 5 * 1024 * 1024) {
-                    alert('Ukuran foto maksimal 5 MB.');
-                    input.value = '';
-                    if (previousPreview) URL.revokeObjectURL(previousPreview);
-                    this.itemPhotos = { ...this.itemPhotos, [index]: null };
-                    return;
+            try {
+                for (const file of incoming) {
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                        alert('Format foto harus JPEG, PNG, atau WebP.');
+                        continue;
+                    }
+
+                    let compressed = file;
+
+                    try {
+                        compressed = window.OfflineQueue?.compressImage
+                            ? await window.OfflineQueue.compressImage(file)
+                            : file;
+                    } catch (error) {
+                        compressed = file;
+                    }
+
+                    if (compressed.size > 5 * 1024 * 1024) {
+                        alert('Ukuran foto maksimal 5 MB.');
+                        continue;
+                    }
+
+                    newFiles.push(compressed);
+                    newPreviews.push(URL.createObjectURL(compressed));
                 }
 
-                const dt = new DataTransfer();
-                dt.items.add(compressed);
-                input.files = dt.files;
+                const mergedFiles = [...currentFiles, ...newFiles].slice(0, 3);
+                const mergedPreviews = [...previousPreviews, ...newPreviews].slice(0, 3);
 
-                if (previousPreview) URL.revokeObjectURL(previousPreview);
-
+                this.syncInputFiles(index, mergedFiles);
                 this.itemPhotos = {
                     ...this.itemPhotos,
-                    [index]: { preview: URL.createObjectURL(compressed), compressing: false },
+                    [index]: { files: mergedFiles, previews: mergedPreviews, compressing: false },
                 };
-                this.clearPhotoError(index);
+
+                if (mergedFiles.length > 0) {
+                    this.clearPhotoError(index);
+                }
+
                 this.submitNotice = '';
             } catch (error) {
-                if (previousPreview) URL.revokeObjectURL(previousPreview);
-
+                this.syncInputFiles(index, currentFiles);
                 this.itemPhotos = {
                     ...this.itemPhotos,
-                    [index]: { preview: URL.createObjectURL(file), compressing: false },
+                    [index]: { files: currentFiles, previews: previousPreviews, compressing: false },
                 };
-                this.clearPhotoError(index);
-                this.submitNotice = '';
             }
         },
 
-        removeItemPhoto(index) {
-            const item = this.itemPhotos[index];
-            if (item?.preview) {
-                URL.revokeObjectURL(item.preview);
+        removeItemPhoto(index, photoIndex) {
+            const state = this.itemPhotos[index];
+            if (!state) {
+                return;
             }
 
-            this.itemPhotos = { ...this.itemPhotos, [index]: null };
+            const files = [...(state.files || [])];
+            const previews = [...(state.previews || [])];
+            const removedPreview = previews.splice(photoIndex, 1)[0];
+            files.splice(photoIndex, 1);
 
-            const input = document.querySelector(`input[name="answers[${index}][photo]"]`);
-            if (input) {
-                input.value = '';
+            if (removedPreview) {
+                URL.revokeObjectURL(removedPreview);
             }
+
+            this.syncInputFiles(index, files);
+            this.itemPhotos = {
+                ...this.itemPhotos,
+                [index]: { files, previews, compressing: false },
+            };
         },
     };
 };

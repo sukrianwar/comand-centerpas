@@ -69,19 +69,21 @@ class MemberTankInspectionController extends Controller
             foreach ($items as $item) {
                 $answer = $answersByItem->get($item->id);
 
-                if (! $answer || empty($answer['photo'])) {
+                if (! $answer || empty($answer['photos'])) {
                     continue;
                 }
 
-                $path = $answer['photo']->store('tank-inspection-answer-photos', 'local');
-                $storedPaths[] = $path;
-                $photoPaths[$item->id] = $path;
+                foreach ($answer['photos'] as $photo) {
+                    $path = $photo->store('tank-inspection-answer-photos', 'local');
+                    $storedPaths[] = $path;
+                    $photoPaths[$item->id][] = $path;
 
-                PhotoWatermark::apply(
-                    Storage::disk('local')->path($path),
-                    'Pengecekan Tangki - '.$validated['plate_number'].' - '.$item->name,
-                    $inspectedAt
-                );
+                    PhotoWatermark::apply(
+                        Storage::disk('local')->path($path),
+                        'Pengecekan Tangki - '.$validated['plate_number'].' - '.$item->name,
+                        $inspectedAt
+                    );
+                }
             }
 
             $inspection = DB::transaction(function () use ($request, $validated, $items, $answersByItem, $photoPaths, $inspectedAt) {
@@ -109,9 +111,7 @@ class MemberTankInspectionController extends Controller
                         'notes' => $answer['notes'] ?? null,
                     ]);
 
-                    $path = $photoPaths[$item->id] ?? null;
-
-                    if ($path) {
+                    foreach ($photoPaths[$item->id] ?? [] as $path) {
                         FileStorage::create([
                             'file_name' => basename($path),
                             'file_path' => $path,

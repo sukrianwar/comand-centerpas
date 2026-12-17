@@ -58,7 +58,12 @@
                                         <td style="padding:8px 12px;font-size:13px;color:#475569;">{{ $answer->notes ?: '-' }}</td>
                                         <td style="padding:8px 12px;font-size:13px;">
                                             @if(! empty($answerPhotoUrls[$answer->id]))
-                                                <a href="{{ $answerPhotoUrls[$answer->id] }}" style="color:#2563eb;font-weight:bold;text-decoration:underline;">Lihat Foto</a>
+                                                @foreach($answerPhotoUrls[$answer->id] as $photoIndex => $photoUrl)
+                                                    @if(! $loop->first)
+                                                        <br>
+                                                    @endif
+                                                    <a href="{{ $photoUrl }}" style="color:#2563eb;font-weight:bold;text-decoration:underline;">Lihat Foto {{ $photoIndex + 1 }}</a>
+                                                @endforeach
                                             @else
                                                 -
                                             @endif

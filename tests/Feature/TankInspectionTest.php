@@ -54,7 +54,9 @@ function tankInspectionTestPayload(Collection $items, array $overrides = []): ar
             'checklist_item_id' => $item->id,
             'result' => 'ok',
             'notes' => null,
-            'photo' => UploadedFile::fake()->image('dokumentasi-'.$item->id.'.png', 800, 600),
+            'photos' => [
+                UploadedFile::fake()->image('dokumentasi-'.$item->id.'.png', 800, 600),
+            ],
         ])->values()->all(),
     ], $overrides);
 }
@@ -99,13 +101,18 @@ test('security guard can submit tank inspection with checklist, photos, and appr
                     'checklist_item_id' => $items[0]->id,
                     'result' => 'ok',
                     'notes' => null,
-                    'photo' => UploadedFile::fake()->image('dokumentasi-1.png', 800, 600),
+                    'photos' => [
+                        UploadedFile::fake()->image('dokumentasi-1a.png', 800, 600),
+                        UploadedFile::fake()->image('dokumentasi-1b.png', 800, 600),
+                    ],
                 ],
                 [
                     'checklist_item_id' => $items[1]->id,
                     'result' => 'not_ok',
                     'notes' => 'Katup agak longgar',
-                    'photo' => UploadedFile::fake()->image('dokumentasi-2.png', 800, 600),
+                    'photos' => [
+                        UploadedFile::fake()->image('dokumentasi-2.png', 800, 600),
+                    ],
                 ],
             ],
         ]));
@@ -124,12 +131,12 @@ test('security guard can submit tank inspection with checklist, photos, and appr
         ->and($inspection->answers->first()->item_name)->toBe('Item Pengecekan 1')
         ->and($inspection->answers->last()->result)->toBe('not_ok')
         ->and($inspection->answers->last()->notes)->toBe('Katup agak longgar')
-        ->and($inspection->answers->first()->photos)->toHaveCount(1)
+        ->and($inspection->answers->first()->photos)->toHaveCount(2)
         ->and($inspection->answers->last()->photos)->toHaveCount(1);
 
     $answerPhotos = $inspection->answers->flatMap->photos;
 
-    expect($answerPhotos)->toHaveCount(2);
+    expect($answerPhotos)->toHaveCount(3);
 
     $answerPhotos->each(function (FileStorage $photo) use ($guard) {
         Storage::disk('local')->assertExists($photo->file_path);
@@ -167,7 +174,7 @@ test('tank inspection submission requires all active checklist items and a photo
             [
                 'checklist_item_id' => $items[0]->id,
                 'result' => 'ok',
-                'photo' => UploadedFile::fake()->image('dokumentasi-1.png', 800, 600),
+                'photos' => [UploadedFile::fake()->image('dokumentasi-1.png', 800, 600)],
             ],
         ],
     ]);
@@ -186,7 +193,23 @@ test('tank inspection submission requires all active checklist items and a photo
         ->post(route('member.tank-inspections.store'), tankInspectionTestPayload($items, [
             'answers' => $answersWithoutPhoto,
         ]))
-        ->assertSessionHasErrors(['answers.0.photo', 'answers.1.photo']);
+        ->assertSessionHasErrors(['answers.0.photos', 'answers.1.photos']);
+
+    $tooManyPhotos = $items->map(fn (InspectionChecklistItem $item, int $index) => [
+        'checklist_item_id' => $item->id,
+        'result' => 'ok',
+        'notes' => null,
+        'photos' => array_map(
+            fn (int $photoIndex) => UploadedFile::fake()->image("dokumentasi-{$index}-{$photoIndex}.png", 800, 600),
+            $index === 0 ? range(1, 4) : range(1, 1)
+        ),
+    ])->values()->all();
+
+    $this->actingAs($guard)
+        ->post(route('member.tank-inspections.store'), tankInspectionTestPayload($items, [
+            'answers' => $tooManyPhotos,
+        ]))
+        ->assertSessionHasErrors('answers.0.photos');
 
     expect(TankInspection::count())->toBe(0);
     Mail::assertNothingQueued();
@@ -201,10 +224,14 @@ test('tank inspection form removes product and seal fields and uses compressed p
         ->assertOk()
         ->assertSee('Foto Dokumentasi')
         ->assertSee('compressImage', false)
-        ->assertSee('answers[0][photo]', false)
+        ->assertSee('answers[0][photos][]', false)
+        ->assertSee('name="answers[0][photos][]"', false)
+        ->assertSee('capture="environment" multiple', false)
+        ->assertSee('Wajib 1–3 foto dokumentasi', false)
         ->assertSee('handleSubmit($event)', false)
         ->assertSee('Foto dokumentasi wajib diunggah.', false)
         ->assertSee('tankInspectionForm(1)', false)
+        ->assertDontSee('name="answers[0][photo]"', false)
         ->assertSee('relative cursor-pointer', false)
         ->assertSee('peer absolute inset-0', false)
         ->assertSee('main.scrollTo', false)
@@ -227,9 +254,19 @@ test('approver can approve via signed email link without login', function () {
     ]);
 
     Storage::disk('local')->put('tank-inspection-answer-photos/approval.png', 'dummy');
+    Storage::disk('local')->put('tank-inspection-answer-photos/approval-2.png', 'dummy');
     FileStorage::create([
         'file_name' => 'approval.png',
         'file_path' => 'tank-inspection-answer-photos/approval.png',
+        'file_type' => 'photo',
+        'file_size' => 1,
+        'uploaded_by' => $guard->id,
+        'reference_table' => 'tank_inspection_answers',
+        'reference_id' => $answer->id,
+    ]);
+    FileStorage::create([
+        'file_name' => 'approval-2.png',
+        'file_path' => 'tank-inspection-answer-photos/approval-2.png',
         'file_type' => 'photo',
         'file_size' => 1,
         'uploaded_by' => $guard->id,
@@ -244,7 +281,14 @@ test('approver can approve via signed email link without login', function () {
         ->assertSee('B 1234 XYZ')
         ->assertSee('Kondisi fisik tangki')
         ->assertSee('Dokumentasi Kondisi fisik tangki 1')
+        ->assertSee('Dokumentasi Kondisi fisik tangki 2')
         ->assertSee('Setujui Pengecekan');
+
+    $emailHtml = (new TankInspectionApprovalMail($inspection, 'approver@example.com'))->render();
+
+    expect($emailHtml)
+        ->toContain('Lihat Foto 1')
+        ->toContain('Lihat Foto 2');
 
     $processUrl = tankInspectionTestSignedUrl('tank-inspections.approval.process', $inspection, 'approve');
 

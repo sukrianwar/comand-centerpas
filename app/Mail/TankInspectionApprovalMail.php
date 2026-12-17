@@ -37,18 +37,16 @@ class TankInspectionApprovalMail extends Mailable implements ShouldQueue
         $answerPhotoUrls = [];
 
         foreach ($inspection->answers as $answer) {
-            $firstPhoto = $answer->photos->first();
-
-            if ($firstPhoto) {
-                $answerPhotoUrls[$answer->id] = URL::temporarySignedRoute(
+            $answerPhotoUrls[$answer->id] = $answer->photos->values()
+                ->map(fn ($photo, $index) => URL::temporarySignedRoute(
                     'media.tank-inspection-answer.signed',
                     $expiresAt,
                     [
                         'answer' => $answer->id,
-                        'index' => 0,
+                        'index' => $index,
                     ]
-                );
-            }
+                ))
+                ->all();
         }
 
         return new Content(

@@ -34,7 +34,8 @@ class StoreTankInspectionRequest extends FormRequest
             ],
             'answers.*.result' => ['required', 'string', Rule::in(array_keys(TankInspection::RESULTS))],
             'answers.*.notes' => ['nullable', 'string', 'max:500'],
-            'answers.*.photo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'answers.*.photos' => ['required', 'array', 'min:1', 'max:3'],
+            'answers.*.photos.*' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
         ];
     }
 
@@ -82,10 +83,14 @@ class StoreTankInspectionRequest extends FormRequest
             'answers.*.result.required' => 'Hasil setiap item checklist wajib dipilih.',
             'answers.*.result.in' => 'Hasil checklist tidak valid.',
             'answers.*.notes.max' => 'Catatan item maksimal 500 karakter.',
-            'answers.*.photo.required' => 'Foto dokumentasi wajib diunggah untuk setiap item checklist.',
-            'answers.*.photo.image' => 'Dokumentasi harus berupa gambar.',
-            'answers.*.photo.mimes' => 'Format foto dokumentasi harus JPEG, PNG, atau WebP.',
-            'answers.*.photo.max' => 'Ukuran foto dokumentasi maksimal 5 MB.',
+            'answers.*.photos.required' => 'Foto dokumentasi wajib diunggah untuk setiap item checklist.',
+            'answers.*.photos.array' => 'Foto dokumentasi tidak valid.',
+            'answers.*.photos.min' => 'Minimal 1 foto dokumentasi untuk setiap item checklist.',
+            'answers.*.photos.max' => 'Maksimal 3 foto dokumentasi untuk setiap item checklist.',
+            'answers.*.photos.*.required' => 'Foto dokumentasi wajib diunggah.',
+            'answers.*.photos.*.image' => 'Dokumentasi harus berupa gambar.',
+            'answers.*.photos.*.mimes' => 'Format foto dokumentasi harus JPEG, PNG, atau WebP.',
+            'answers.*.photos.*.max' => 'Ukuran foto dokumentasi maksimal 5 MB.',
         ];
     }
 }
