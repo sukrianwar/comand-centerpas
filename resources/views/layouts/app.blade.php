@@ -148,12 +148,28 @@
                
             </a>
 
+            <!-- Pengecekan Mobil Tangki -->
+            <a href="{{ route('tank-inspections.index') }}"
+               class="group flex items-center gap-sm px-sm py-[9px] rounded-xl transition-all duration-200
+               {{ request()->routeIs('tank-inspections.*')
+                   ? 'bg-primary text-on-primary font-bold shadow-sm shadow-primary/20'
+                   : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}">
+                <span class="material-symbols-outlined text-[20px] flex-shrink-0"
+                    @if(request()->routeIs('tank-inspections.*')) style="font-variation-settings: 'FILL' 1;" @endif>
+                    local_shipping
+                </span>
+                <span class="text-[13px] font-medium leading-none">Pengecekan Tangki</span>
+                @if(request()->routeIs('tank-inspections.*'))
+                    <span class="ml-auto w-1.5 h-1.5 rounded-full bg-on-primary/60"></span>
+                @endif
+            </a>
+
             @if(auth()->check() && auth()->user()->canManageMasterData())
             <!-- Section Label -->
             <p class="text-[10px] font-bold text-secondary/60 uppercase tracking-[0.12em] px-sm pt-sm pb-xs">Guard Management</p>
 
             <!-- Guard Management Accordion -->
-            <div x-data="{ open: {{ request()->routeIs('patrol-schedules.*', 'areas.*', 'petugas.*', 'shifts.*') ? 'true' : 'false' }} }">
+            <div x-data="{ open: {{ request()->routeIs('patrol-schedules.*', 'areas.*', 'petugas.*', 'shifts.*', 'checklist-items.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open"
                     :aria-expanded="open.toString()"
                     aria-controls="guard-management-menu"
@@ -198,6 +214,13 @@
                        {{ request()->routeIs('shifts.*') ? 'bg-primary/10 text-primary font-bold' : 'text-secondary hover:text-on-surface hover:bg-surface-container-high' }}">
                         <span class="material-symbols-outlined text-[16px]" @if(request()->routeIs('shifts.*')) style="font-variation-settings: 'FILL' 1;" @endif>schedule</span>
                         <span>Data Shift</span>
+                    </a>
+
+                    <a href="{{ route('checklist-items.index') }}"
+                       class="flex items-center gap-sm px-sm py-[7px] rounded-lg text-[12px] transition-all duration-150
+                       {{ request()->routeIs('checklist-items.*') ? 'bg-primary/10 text-primary font-bold' : 'text-secondary hover:text-on-surface hover:bg-surface-container-high' }}">
+                        <span class="material-symbols-outlined text-[16px]" @if(request()->routeIs('checklist-items.*')) style="font-variation-settings: 'FILL' 1;" @endif>checklist</span>
+                        <span>Checklist Tangki</span>
                     </a>
                 </div>
             </div>

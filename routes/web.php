@@ -6,15 +6,20 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\InspectionChecklistItemController;
 use App\Http\Controllers\MemberDashboardController;
 use App\Http\Controllers\MemberIncidentController;
 use App\Http\Controllers\MemberOfflineController;
+use App\Http\Controllers\MemberTankInspectionController;
 use App\Http\Controllers\PatrolHistoryController;
 use App\Http\Controllers\PatrolLogController;
 use App\Http\Controllers\PatrolScheduleController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\TankInspectionApprovalController;
+use App\Http\Controllers\TankInspectionController;
+use App\Http\Controllers\TankInspectionSettingsController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +56,22 @@ Route::middleware(['auth', 'commandcenter'])->group(function () {
     // Incidents
     Route::get('/incidents', [IncidentController::class, 'index'])
         ->name('incidents.index');
+
+    // Pengecekan mobil tangki minyak
+    Route::get('/tank-inspections', [TankInspectionController::class, 'index'])
+        ->name('tank-inspections.index');
+    Route::get('/tank-inspections/export', [TankInspectionController::class, 'export'])
+        ->name('tank-inspections.export');
+    Route::post('/tank-inspections/{tankInspection}/resend-approval', [TankInspectionController::class, 'resendApproval'])
+        ->name('tank-inspections.resend-approval');
+    Route::patch('/tank-inspections/settings/{channel}', [TankInspectionSettingsController::class, 'toggle'])
+        ->whereIn('channel', ['email', 'whatsapp'])
+        ->name('tank-inspections.settings.toggle');
+    Route::patch('checklist-items/{checklistItem}/toggle-status', [InspectionChecklistItemController::class, 'toggleStatus'])
+        ->name('checklist-items.toggle-status');
+    Route::resource('checklist-items', InspectionChecklistItemController::class)
+        ->parameters(['checklist-items' => 'checklistItem'])
+        ->except(['show']);
 
     // ── Resource routes Command Center ──────────────────────────────────────
     Route::resource('patrol-schedules', PatrolScheduleController::class);
@@ -120,6 +141,20 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
         ->middleware('throttle:30,1')
         ->name('member.incidents.sync');
 
+    // ── Pengecekan mobil tangki minyak ──────────────────────────────────────
+    Route::get('/member/tank-inspections', [MemberTankInspectionController::class, 'index'])
+        ->name('member.tank-inspections.index');
+
+    Route::get('/member/tank-inspections/create', [MemberTankInspectionController::class, 'create'])
+        ->name('member.tank-inspections.create');
+
+    Route::post('/member/tank-inspections', [MemberTankInspectionController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('member.tank-inspections.store');
+
+    Route::get('/member/tank-inspections/{tankInspection}', [MemberTankInspectionController::class, 'show'])
+        ->name('member.tank-inspections.show');
+
     // ── Riwayat scan ────────────────────────────────────────────────────────
     Route::get('/member/riwayat', [PatrolLogController::class, 'index'])
         ->name('member.riwayat');
@@ -144,6 +179,10 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('index')
         ->name('media.incident');
 
+    Route::get('/media/tank-inspection-answer/{answer}/{index?}', [EvidenceController::class, 'tankInspectionAnswerPhoto'])
+        ->whereNumber('index')
+        ->name('media.tank-inspection-answer');
+
     // Harus di luar restrict.guard agar Security Guard hasil impersonasi bisa kembali.
     Route::post('impersonation/stop', [ImpersonationController::class, 'destroy'])
         ->name('impersonation.stop');
@@ -151,6 +190,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// ══ Approval pengecekan mobil tangki via email (signed URL, tanpa login) ════
+Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+    Route::get('/tank-inspection-approval/{tankInspection}/{action}', [TankInspectionApprovalController::class, 'confirm'])
+        ->whereIn('action', ['approve', 'reject'])
+        ->name('tank-inspections.approval.confirm');
+
+    Route::post('/tank-inspection-approval/{tankInspection}/{action}', [TankInspectionApprovalController::class, 'process'])
+        ->whereIn('action', ['approve', 'reject'])
+        ->name('tank-inspections.approval.process');
+
+    Route::get('/media/tank-inspection-answer-signed/{answer}/{index?}', [EvidenceController::class, 'tankInspectionAnswerPhotoSigned'])
+        ->whereNumber('index')
+        ->name('media.tank-inspection-answer.signed');
 });
 
 require __DIR__.'/auth.php';

@@ -89,8 +89,8 @@
                     </label>
                     <div class="grid grid-cols-2 gap-xs sm:grid-cols-3">
                         @foreach(\App\Models\Incident::CATEGORIES as $value => $label)
-                        <label class="cursor-pointer">
-                            <input type="radio" name="category" value="{{ $value }}" x-model="form.category" class="peer sr-only" required>
+                        <label class="relative cursor-pointer">
+                            <input type="radio" name="category" value="{{ $value }}" x-model="form.category" class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0" required>
                             <div class="flex flex-col items-center gap-xs rounded-xl border border-outline-variant bg-surface-container-lowest px-xs py-sm text-center transition-all hover:border-primary/50 peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary">
                                 <span class="material-symbols-outlined text-[22px]">{{ $categoryIcons[$value] ?? 'report_problem' }}</span>
                                 <span class="text-[11px] font-semibold leading-tight">{{ $label }}</span>

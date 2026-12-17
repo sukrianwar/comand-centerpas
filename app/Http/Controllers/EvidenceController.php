@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Incident;
 use App\Models\PatrolLog;
+use App\Models\TankInspectionAnswer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -52,6 +53,39 @@ class EvidenceController extends Controller
         if (! $path && $index === 0) {
             $path = $incident->photo;
         }
+
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path);
+    }
+
+    /**
+     * Sajikan foto dokumentasi item checklist untuk pemilik/Command Center.
+     */
+    public function tankInspectionAnswerPhoto(Request $request, TankInspectionAnswer $answer, int $index = 0)
+    {
+        $user = $request->user();
+        $inspection = $answer->inspection;
+
+        abort_unless(
+            $user->canManageMasterData() || $user->id === $inspection?->user_id,
+            403
+        );
+
+        return $this->serveTankInspectionAnswerPhoto($answer, $index);
+    }
+
+    /**
+     * Sajikan foto dokumentasi item checklist untuk approver via signed URL.
+     */
+    public function tankInspectionAnswerPhotoSigned(TankInspectionAnswer $answer, int $index = 0)
+    {
+        return $this->serveTankInspectionAnswerPhoto($answer, $index);
+    }
+
+    private function serveTankInspectionAnswerPhoto(TankInspectionAnswer $answer, int $index = 0)
+    {
+        $path = $answer->photos()->get()->get($index)?->file_path;
 
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 

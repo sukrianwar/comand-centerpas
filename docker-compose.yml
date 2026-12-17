@@ -28,6 +28,23 @@ services:
     depends_on:
       - app
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: comand-center-worker
+    restart: unless-stopped
+    volumes:
+      - .:/var/www
+      - ./storage:/var/www/storage
+      - ./bootstrap/cache:/var/www/bootstrap/cache
+    working_dir: /var/www
+    command: php artisan queue:listen --tries=3 --sleep=1 --backoff=5
+    networks:
+      - comand-center-network
+    depends_on:
+      - mysql
+
   mysql:
     image: mysql:8.0
     container_name: comand-center-mysql

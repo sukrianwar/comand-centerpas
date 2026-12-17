@@ -143,6 +143,11 @@
                     <span class="material-symbols-outlined text-[26px]" @if(request()->routeIs('member.riwayat*')) style="font-variation-settings: 'FILL' 1;" @endif>history</span>
                     <span class="text-body-lg">Riwayat</span>
                 </a>
+
+                <a href="{{ route('member.tank-inspections.index') }}" class="flex items-center gap-md px-md py-sm rounded-xl transition-all {{ request()->routeIs('member.tank-inspections*') ? 'bg-primary text-on-primary font-bold shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' }}">
+                    <span class="material-symbols-outlined text-[26px]" @if(request()->routeIs('member.tank-inspections*')) style="font-variation-settings: 'FILL' 1;" @endif>local_shipping</span>
+                    <span class="text-body-lg">Cek Tangki</span>
+                </a>
                 
                 <a href="{{ route('member.profile') }}" class="flex items-center gap-md px-md py-sm rounded-xl transition-all {{ request()->routeIs('member.profile') ? 'bg-primary text-on-primary font-bold shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' }}">
                     <span class="material-symbols-outlined text-[26px]" @if(request()->routeIs('member.profile')) style="font-variation-settings: 'FILL' 1;" @endif>person</span>
@@ -177,6 +182,7 @@
                         @if(request()->routeIs('member.dashboard')) Beranda
                         @elseif(request()->routeIs('member.patrol')) Patroli
                         @elseif(request()->routeIs('member.riwayat*')) Riwayat
+                        @elseif(request()->routeIs('member.tank-inspections*')) Pengecekan Tangki
                         @elseif(request()->routeIs('member.profile')) Profil
                         @else Member Area
                         @endif
@@ -224,6 +230,14 @@
                     <div class="mb-md flex items-center gap-sm px-md py-sm bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-body-sm font-medium shadow-sm">
                         <span class="material-symbols-outlined text-emerald-500 text-[20px] flex-shrink-0">check_circle</span>
                         {{ session('success') }}
+                    </div>
+                    @endif
+
+                    {{-- ── Flash: Warning ──────────────────────────────────────────────────── --}}
+                    @if(session('warning'))
+                    <div class="mb-md flex items-center gap-sm px-md py-sm bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-body-sm font-medium shadow-sm">
+                        <span class="material-symbols-outlined text-amber-600 text-[20px] flex-shrink-0">warning</span>
+                        {{ session('warning') }}
                     </div>
                     @endif
 

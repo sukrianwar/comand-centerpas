@@ -81,15 +81,15 @@
                         <input type="hidden" name="repeat_type" :value="repeatType">
 
                         <div class="grid grid-cols-2 gap-sm">
-                            <label class="cursor-pointer">
-                                <input type="radio" value="daily" x-model="repeatType" class="sr-only peer">
+                            <label class="relative cursor-pointer">
+                                <input type="radio" value="daily" x-model="repeatType" class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
                                 <div class="rounded-xl border-2 px-md py-sm text-center transition-all peer-checked:border-primary peer-checked:bg-primary-container peer-checked:text-on-primary border-outline-variant text-secondary">
                                     <span class="block text-body-sm font-bold">Setiap Hari</span>
                                     <span class="text-label-md opacity-75">Termasuk Sabtu &amp; Minggu</span>
                                 </div>
                             </label>
-                            <label class="cursor-pointer">
-                                <input type="radio" value="custom" x-model="repeatType" class="sr-only peer">
+                            <label class="relative cursor-pointer">
+                                <input type="radio" value="custom" x-model="repeatType" class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
                                 <div class="rounded-xl border-2 px-md py-sm text-center transition-all peer-checked:border-primary peer-checked:bg-primary-container peer-checked:text-on-primary border-outline-variant text-secondary">
                                     <span class="block text-body-sm font-bold">Pilih Hari</span>
                                     <span class="text-label-md opacity-75">Hari tertentu saja</span>
@@ -100,8 +100,8 @@
                         <div x-show="repeatType === 'custom'" x-cloak class="mt-sm">
                             <div class="flex flex-wrap gap-xs">
                                 @foreach(\App\Models\PatrolSchedule::DAYS as $dayValue => $dayLabel)
-                                    <label class="cursor-pointer">
-                                        <input type="checkbox" name="days[]" value="{{ $dayValue }}" x-model="selectedDays" class="sr-only peer">
+                                    <label class="relative cursor-pointer">
+                                        <input type="checkbox" name="days[]" value="{{ $dayValue }}" x-model="selectedDays" class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
                                         <span class="inline-flex rounded-xl border-2 border-outline-variant px-sm py-1.5 text-label-md font-semibold text-secondary transition-all peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary">
                                             {{ $dayLabel }}
                                         </span>
@@ -127,8 +127,8 @@
                         <p class="text-label-md text-secondary mb-sm">Dalam 1 shift terdapat 3 kali putaran patroli.</p>
                         <div class="flex gap-sm">
                             @foreach([1, 2, 3] as $val)
-                            <label class="cursor-pointer">
-                                <input type="radio" name="round_number" value="{{ $val }}" class="sr-only peer"
+                            <label class="relative cursor-pointer">
+                                <input type="radio" name="round_number" value="{{ $val }}" class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                                        x-model="selectedRound"
                                        @if(old('round_number', $patrolSchedule->round_number) == $val) checked @endif>
                                 <div class="flex flex-col items-center gap-xs px-md py-sm rounded-xl border-2 transition-all select-none min-w-[80px]
@@ -279,14 +279,14 @@
 
                     <div class="space-y-xs max-h-[220px] overflow-y-auto pr-xs">
                         @forelse($areas as $area)
-                        <label class="flex items-center gap-sm p-sm rounded-xl border transition-all cursor-pointer"
+                        <label class="relative flex items-center gap-sm p-sm rounded-xl border transition-all cursor-pointer"
                                :class="selectedAreaIds.includes('{{ $area->id }}')
                                    ? 'bg-primary/8 border-primary/30'
                                    : 'border-outline-variant hover:bg-surface-container-low hover:border-outline'">
                             <input type="checkbox" name="area_ids[]" value="{{ $area->id }}"
                                    :checked="selectedAreaIds.includes('{{ $area->id }}')"
                                    @change="toggleArea('{{ $area->id }}', $event.target.checked)"
-                                   class="peer sr-only">
+                                   class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
                             <div class="w-4 h-4 rounded border-2 flex-shrink-0 flex items-center justify-center transition-all"
                                  :class="selectedAreaIds.includes('{{ $area->id }}') ? 'bg-primary border-primary' : 'border-outline'">
                                 <span class="material-symbols-outlined text-[12px] text-white" x-show="selectedAreaIds.includes('{{ $area->id }}')">check</span>
