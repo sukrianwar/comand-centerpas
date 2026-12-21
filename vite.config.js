@@ -23,8 +23,8 @@ export default defineConfig({
             registerType: 'autoUpdate',
             injectRegister: false,
             manifest: {
-                name: 'Sentinel Guard — Command Center',
-                short_name: 'Sentinel Guard',
+                name: 'PT. Prakarsa Alam Segar — Command Center',
+                short_name: 'PT. Prakarsa Alam Segar',
                 description: 'Aplikasi patroli, checkpoint, dan laporan insiden.',
                 start_url: '/member',
                 scope: '/',

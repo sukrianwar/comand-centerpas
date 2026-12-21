@@ -22,6 +22,7 @@ class TankInspection extends Model
     ];
 
     protected $fillable = [
+        'client_uuid',
         'user_id',
         'plate_number',
         'driver_name',
@@ -32,11 +33,13 @@ class TankInspection extends Model
         'approval_notes',
         'approved_at',
         'inspected_at',
+        'synced_at',
     ];
 
     protected $casts = [
         'approved_at' => 'datetime',
         'inspected_at' => 'datetime',
+        'synced_at' => 'datetime',
     ];
 
     public function isPending(): bool

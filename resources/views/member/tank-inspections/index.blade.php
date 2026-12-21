@@ -1,5 +1,7 @@
 <x-member-layout>
 
+<div x-data="tankInspectionIndex()">
+
 <div class="mb-lg border-b border-outline-variant pb-md flex flex-col sm:flex-row sm:items-end justify-between gap-md">
     <div>
         <h2 class="text-headline-md font-bold text-on-surface mb-1">Pengecekan Mobil Tangki</h2>
@@ -12,6 +14,12 @@
     </a>
 </div>
 
+<div x-show="!isOnline" x-cloak
+     class="mb-md flex items-start gap-sm rounded-2xl border border-amber-200 bg-amber-50 px-md py-sm text-body-sm font-semibold text-amber-800">
+    <span class="material-symbols-outlined text-[20px] flex-shrink-0">wifi_off</span>
+    <span>Mode offline: riwayat yang tampil berasal dari cache perangkat. Pengecekan yang disimpan lokal muncul di bagian menunggu sinkronisasi.</span>
+</div>
+
 @if(session('warning'))
 <div class="mb-md flex items-start gap-sm rounded-xl border border-amber-200 bg-amber-50 px-md py-sm text-body-sm font-medium text-amber-800 shadow-sm">
     <span class="material-symbols-outlined text-[20px] text-amber-600 flex-shrink-0">warning</span>
@@ -19,7 +27,54 @@
 </div>
 @endif
 
+<div x-show="pendingItems.length > 0" x-cloak class="mb-md space-y-sm">
+    <div class="flex items-center gap-xs text-body-sm font-bold text-amber-800">
+        <span class="material-symbols-outlined text-[18px]">cloud_upload</span>
+        <span>Menunggu sinkronisasi</span>
+        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-label-sm" x-text="pendingItems.length"></span>
+    </div>
+    <template x-for="item in pendingItems" :key="item.clientUuid || item.id">
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-md shadow-sm">
+            <div class="flex items-start justify-between gap-sm">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-sm">
+                        <span class="inline-flex items-center gap-xs rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-label-sm font-bold text-amber-800"
+                              x-text="item.status === 'failed' ? 'Gagal sinkron' : 'Menunggu sinkronisasi'"></span>
+                        <span class="text-label-md text-secondary" x-text="item.inspectedAt"></span>
+                    </div>
+                    <p class="mt-xs text-title-lg font-bold text-on-surface" x-text="item.plateNumber"></p>
+                    <p class="text-body-sm text-secondary">
+                        <span x-text="item.driverName"></span>
+                        <template x-if="item.company">
+                            <span> · <span x-text="item.company"></span></span>
+                        </template>
+                    </p>
+                </div>
+                <span class="material-symbols-outlined text-amber-600">phone_iphone</span>
+            </div>
+            <div class="mt-sm flex flex-wrap items-center gap-md border-t border-amber-200/70 pt-sm text-label-md text-secondary">
+                <span class="inline-flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-[16px]">checklist</span>
+                    <span x-text="(item.answers || []).length + ' item'"></span>
+                </span>
+                <span class="inline-flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+                    <span x-text="item.photoCount + ' foto'"></span>
+                </span>
+                <template x-if="notOkCount(item) > 0">
+                    <span class="inline-flex items-center gap-xs font-bold text-red-600">
+                        <span class="material-symbols-outlined text-[16px]">error</span>
+                        <span x-text="notOkCount(item) + ' tidak sesuai'"></span>
+                    </span>
+                </template>
+            </div>
+            <p class="mt-xs text-[11px] font-semibold text-red-700" x-show="item.lastError" x-text="item.lastError"></p>
+        </div>
+    </template>
+</div>
+
 <form method="GET" action="{{ route('member.tank-inspections.index') }}"
+      @submit="checkOnlineFilter($event)"
       class="mb-md flex flex-col sm:flex-row gap-sm rounded-2xl border border-outline-variant bg-surface p-md shadow-sm">
     <div class="relative flex-1">
         <span class="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-secondary text-[20px]">search</span>
@@ -44,6 +99,9 @@
         </a>
     @endif
 </form>
+
+<p x-show="filterNotice" x-cloak x-text="filterNotice"
+   class="mb-md rounded-xl border border-amber-200 bg-amber-50 px-md py-sm text-body-sm font-semibold text-amber-800"></p>
 
 @if($inspections->isEmpty())
     <div class="rounded-3xl border border-outline-variant bg-surface p-xl text-center text-secondary shadow-sm">
@@ -103,5 +161,65 @@
         {{ $inspections->links() }}
     </div>
 @endif
+
+</div>
+
+<script>
+window.tankInspectionIndex = function () {
+    return {
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+        pendingItems: [],
+        filterNotice: '',
+
+        async init() {
+            window.addEventListener('online', () => {
+                this.isOnline = true;
+                this.refreshPending();
+            });
+            window.addEventListener('offline', () => {
+                this.isOnline = false;
+            });
+
+            const queue = window.OfflineQueue;
+
+            if (!queue) {
+                return;
+            }
+
+            queue.onQueueChange(() => this.refreshPending());
+            await this.refreshPending();
+        },
+
+        async refreshPending() {
+            const queue = window.OfflineQueue;
+
+            if (!queue?.pendingTankInspections) {
+                this.pendingItems = [];
+
+                return;
+            }
+
+            try {
+                this.pendingItems = await queue.pendingTankInspections();
+            } catch (error) {
+                this.pendingItems = [];
+            }
+        },
+
+        notOkCount(item) {
+            return (item.answers || []).filter((answer) => answer.result === 'not_ok').length;
+        },
+
+        checkOnlineFilter(event) {
+            if (this.isOnline) {
+                return;
+            }
+
+            event.preventDefault();
+            this.filterNotice = 'Filter membutuhkan koneksi ke server. Data yang tampil adalah cache perangkat.';
+        },
+    };
+};
+</script>
 
 </x-member-layout>

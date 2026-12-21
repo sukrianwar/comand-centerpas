@@ -14,8 +14,26 @@
 </div>
 
 {{-- ══ Form ════════════════════════════════════════════════════════════════ --}}
+@php
+    $startTimeValue = old('start_time', \Carbon\Carbon::parse($patrolSchedule->start_time)->format('H:i'));
+    $endTimeValue = old('end_time', \Carbon\Carbon::parse($patrolSchedule->end_time)->format('H:i'));
+    $repeatTypeValue = old('repeat_type', $patrolSchedule->days->isEmpty() ? 'daily' : 'custom');
+@endphp
+
+@if($errors->any())
+    <div class="mb-md rounded-xl border border-red-200 bg-red-50 p-md text-red-700" role="alert">
+        <p class="text-body-sm font-bold">Periksa kembali isian Anda:</p>
+        <ul class="mt-xs list-disc pl-md text-body-sm">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
 <form method="POST" action="{{ route('patrol-schedules.update', $patrolSchedule) }}"
       x-data="patrolFormEdit()"
+      autocomplete="off"
       @submit.prevent="handleSubmit">
 
     @csrf
@@ -64,7 +82,7 @@
                                        @else border-outline-variant focus:border-primary focus:ring-2 focus:ring-primary/10 @enderror">
                             <option value="" disabled>-- Pilih Shift --</option>
                             @foreach($shifts as $shift)
-                                <option value="{{ $shift->id }}">
+                                <option value="{{ $shift->id }}" @selected((string) old('shift_id', $patrolSchedule->shift_id) === (string) $shift->id)>
                                     {{ $shift->shift_name }} ({{ \Carbon\Carbon::parse($shift->start_time)->format('H:i') }}–{{ \Carbon\Carbon::parse($shift->end_time)->format('H:i') }}){{ $shift->status === 'inactive' ? ' — Nonaktif' : '' }}
                                 </option>
                             @endforeach
@@ -78,7 +96,7 @@
                         <label class="block text-body-sm font-semibold text-on-surface mb-xs">
                             Hari Patroli <span class="text-red-500">*</span>
                         </label>
-                        <input type="hidden" name="repeat_type" :value="repeatType">
+                        <input type="hidden" name="repeat_type" :value="repeatType" value="{{ $repeatTypeValue }}">
 
                         <div class="grid grid-cols-2 gap-sm">
                             <label class="relative cursor-pointer">
@@ -160,7 +178,8 @@
                                 Jam Mulai <span class="text-red-500">*</span>
                             </label>
                             <input type="time" id="start_time" name="start_time"
-                                   value="{{ old('start_time', $patrolSchedule->start_time) }}"
+                                   value="{{ $startTimeValue }}"
+                                   data-server-value="{{ $startTimeValue }}"
                                    class="w-full bg-surface-container-low border rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all
                                           @error('start_time') border-red-400 focus:border-red-500
                                           @else border-outline-variant focus:border-primary @enderror">
@@ -171,7 +190,8 @@
                                 Jam Selesai <span class="text-red-500">*</span>
                             </label>
                             <input type="time" id="end_time" name="end_time"
-                                   value="{{ old('end_time', $patrolSchedule->end_time) }}"
+                                   value="{{ $endTimeValue }}"
+                                   data-server-value="{{ $endTimeValue }}"
                                    class="w-full bg-surface-container-low border rounded-xl py-xs px-sm text-body-sm text-on-surface outline-none transition-all
                                           @error('end_time') border-red-400 focus:border-red-500
                                           @else border-outline-variant focus:border-primary @enderror">
@@ -481,6 +501,19 @@ function patrolFormEdit() {
                 const el = document.querySelector(`[data-checkpoint-id="${cp.id}"]`);
                 return { id: cp.id, name: el ? el.dataset.checkpointName : `Checkpoint ${cp.id}` };
             });
+
+            this.$nextTick(() => {
+                // Bersihkan autofill browser pada field waktu agar
+                // tidak memakai nilai dari input jadwal sebelumnya.
+                document.querySelectorAll('input[data-server-value]').forEach(el => {
+                    if (el.value !== el.dataset.serverValue) {
+                        el.value = el.dataset.serverValue;
+                    }
+                });
+
+                // Isi jam dari shift terpilih bila field masih kosong.
+                this.applyShiftTime(false);
+            });
         },
 
         applyShiftTime(force = false) {
@@ -493,6 +526,10 @@ function patrolFormEdit() {
 
             if (force || !startEl.value) startEl.value = shift.start_time;
             if (force || !endEl.value)   endEl.value   = shift.end_time;
+
+            // Sinkronkan agar pembersihan autofill tidak mengembalikan nilai.
+            startEl.dataset.serverValue = startEl.value;
+            endEl.dataset.serverValue   = endEl.value;
         },
 
         toggleAllAreas(checked) {

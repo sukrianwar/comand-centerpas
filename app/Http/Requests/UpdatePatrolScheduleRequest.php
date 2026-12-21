@@ -102,6 +102,14 @@ class UpdatePatrolScheduleRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        foreach (['start_time', 'end_time'] as $field) {
+            $value = $this->input($field);
+
+            if (is_string($value) && preg_match('/^(\d{2}:\d{2}):\d{2}/', $value, $matches)) {
+                $this->merge([$field => $matches[1]]);
+            }
+        }
+
         if ($this->input('repeat_type') === 'daily') {
             $this->merge(['days' => null]);
         } elseif ($this->has('days')) {

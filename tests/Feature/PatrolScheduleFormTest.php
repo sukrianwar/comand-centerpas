@@ -142,6 +142,73 @@ test('form edit menampilkan input nama manual dan pilihan area', function () {
         ->assertDontSee('(otomatis)');
 });
 
+test('form edit menampilkan jam format H:i dan ringkasan error validasi', function () {
+    $admin = scheduleFormUser();
+    $area = scheduleFormArea();
+    $shift = scheduleFormShift();
+    $checkpoint = scheduleFormCheckpoint($area);
+
+    $schedule = PatrolSchedule::create([
+        'schedule_name' => 'Nama Jadwal Lama',
+        'area_id' => $area->id,
+        'shift_id' => $shift->id,
+        'round_number' => 1,
+        'start_time' => '08:00:00',
+        'end_time' => '16:00:00',
+        'status' => 'scheduled',
+    ]);
+    $schedule->areas()->attach($area->id);
+    $schedule->checkpoints()->attach($checkpoint->id, ['sequence_number' => 1]);
+
+    $this->actingAs($admin)
+        ->get(route('patrol-schedules.edit', $schedule))
+        ->assertOk()
+        ->assertSee('value="08:00"', false)
+        ->assertSee('data-server-value="08:00"', false)
+        ->assertSee('value="16:00"', false)
+        ->assertDontSee('value="08:00:00"', false)
+        ->assertDontSee('value="16:00:00"', false);
+});
+
+test('update jadwal tetap berhasil meski input jam mengirim format dengan detik', function () {
+    $admin = scheduleFormUser();
+    $area = scheduleFormArea();
+    $shift = scheduleFormShift();
+    $checkpoint = scheduleFormCheckpoint($area);
+
+    $schedule = PatrolSchedule::create([
+        'schedule_name' => 'Nama Lama',
+        'area_id' => $area->id,
+        'shift_id' => $shift->id,
+        'round_number' => 1,
+        'start_time' => '08:00:00',
+        'end_time' => '16:00:00',
+        'status' => 'scheduled',
+    ]);
+    $schedule->areas()->attach($area->id);
+    $schedule->checkpoints()->attach($checkpoint->id, ['sequence_number' => 1]);
+
+    $this->actingAs($admin)
+        ->put(route('patrol-schedules.update', $schedule), scheduleFormPayload(
+            $area,
+            $shift,
+            [$checkpoint->id],
+            [
+                'schedule_name' => 'Nama Baru Setelah Edit',
+                'start_time' => '08:00:00',
+                'end_time' => '16:00:00',
+            ]
+        ))
+        ->assertRedirect(route('patrol-schedules.index'))
+        ->assertSessionHasNoErrors();
+
+    $schedule->refresh();
+
+    expect($schedule->schedule_name)->toBe('Nama Baru Setelah Edit')
+        ->and($schedule->start_time)->toBe('08:00')
+        ->and($schedule->end_time)->toBe('16:00');
+});
+
 test('update mempertahankan nama jadwal manual dan rute area', function () {
     $admin = scheduleFormUser();
     $area = scheduleFormArea();

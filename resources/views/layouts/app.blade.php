@@ -4,7 +4,9 @@
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'Sentinel Guard Systems') }}</title>
+    <title>{{ config('app.name', 'PT. Prakarsa Alam Segar') }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo-mark.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         body { font-family: 'Inter', sans-serif; margin: 0; padding: 0; }
@@ -61,12 +63,12 @@
 
         <!-- Brand Header -->
         <div class="sidebar-brand px-md py-lg flex items-center gap-sm flex-shrink-0">
-            <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center flex-shrink-0 border border-white/20">
-                <span class="material-symbols-outlined text-white text-[22px]" style="font-variation-settings: 'FILL' 1;">shield</span>
+            <div class="w-9 h-9 rounded-xl bg-white flex items-center justify-center flex-shrink-0 border border-white/20 p-1 overflow-hidden">
+                <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="h-full w-full object-contain">
             </div>
             <div class="min-w-0">
                 <h1 class="text-[15px] font-bold text-white leading-tight tracking-tight truncate">Command Center</h1>
-                <p class="text-[11px] text-white/60 font-medium tracking-widest uppercase mt-0.5">Sentinel Guard</p>
+                <p class="text-[11px] text-white/60 font-medium tracking-wider uppercase mt-0.5 truncate">PT. Prakarsa Alam Segar</p>
             </div>
             <button type="button" @click="sidebarOpen = false; $nextTick(() => $refs.menuButton?.focus())"
                     class="cc-toggle ml-auto p-xs text-white/70 hover:text-white transition-colors"
@@ -254,42 +256,17 @@
     <!-- ===== MAIN CONTENT ===== -->
     <div class="flex-1 flex flex-col md:ml-64 h-full relative">
 
-        <!-- TopNavBar -->
-        <header class="flex justify-between items-center px-gutter w-full sticky top-0 z-30 bg-surface/80 backdrop-blur-md border-b border-outline-variant/70 h-16 flex-shrink-0">
-            <div class="md:hidden flex items-center gap-sm">
+        <!-- TopNavBar (mobile) -->
+        <header class="md:hidden flex items-center px-gutter w-full sticky top-0 z-30 bg-surface/80 backdrop-blur-md border-b border-outline-variant/70 h-16 flex-shrink-0">
+            <div class="flex items-center gap-sm min-w-0">
                 <button type="button" @click="sidebarOpen = true"
                         x-ref="menuButton"
-                        class="cc-toggle p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors"
+                        class="cc-toggle p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors flex-shrink-0"
                         aria-label="Buka menu" :aria-expanded="sidebarOpen.toString()">
                     <span class="material-symbols-outlined text-[28px]">menu</span>
                 </button>
-                <h1 class="text-headline-md font-headline-md font-bold text-primary">Sentinel Guard Systems</h1>
-            </div>
-            <div class="hidden md:flex items-center gap-sm flex-1 max-w-md">
-                <div class="relative w-full">
-                    <span class="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-secondary text-[18px]">search</span>
-                    <input class="w-full bg-surface-container-lowest border border-outline-variant rounded-full py-xs pl-[38px] pr-sm text-body-sm focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none text-on-surface placeholder:text-secondary"
-                           placeholder="Cari data sistem..." type="text">
-                </div>
-            </div>
-            <div class="flex items-center gap-sm ml-auto">
-                <!-- Notification Bell -->
-                <button class="relative p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors">
-                    <span class="material-symbols-outlined">notifications</span>
-                    <span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-surface"></span>
-                </button>
-                <!-- Help -->
-                <button class="p-xs text-on-surface-variant hover:bg-surface-container rounded-full transition-colors">
-                    <span class="material-symbols-outlined">help</span>
-                </button>
-                <!-- Avatar -->
-                <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/30 flex items-center justify-center cursor-pointer ml-xs">
-                    @if(Auth::check())
-                        <span class="text-xs font-bold text-on-primary-container">{{ strtoupper(substr(Auth::user()->name, 0, 1)) }}</span>
-                    @else
-                        <span class="text-xs font-bold text-on-primary-container">U</span>
-                    @endif
-                </div>
+                <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="h-8 w-8 object-contain flex-shrink-0">
+                <h1 class="text-title-md font-bold text-primary truncate">PT. Prakarsa Alam Segar</h1>
             </div>
         </header>
 

@@ -13,10 +13,18 @@ db.version(2).stores({
     bootstrap: 'key',
 });
 
+db.version(3).stores({
+    scans: '++id, clientUuid, userId, status, createdAt',
+    incidents: '++id, clientUuid, userId, status, createdAt',
+    bootstrap: 'key',
+    tankInspections: '++id, clientUuid, userId, status, createdAt',
+});
+
 const config = {
     endpoints: {
         scan: '/member/patrol/sync',
         incident: '/member/incidents/sync',
+        tankInspection: '/member/tank-inspections/sync',
         bootstrap: '/member/offline/bootstrap',
     },
     userId: window.__MEMBER_USER_ID__ ?? null,
@@ -193,6 +201,62 @@ export async function enqueueIncident(payload) {
     return item;
 }
 
+export async function enqueueTankInspection(payload) {
+    const answers = await Promise.all((payload.answers || []).map(async (answer) => ({
+        checklistItemId: answer.checklistItemId,
+        itemName: answer.itemName ?? null,
+        result: answer.result,
+        notes: answer.notes ?? null,
+        photos: await Promise.all((answer.photos || []).map((photo) => compressImage(photo))),
+    })));
+
+    const item = {
+        clientUuid: payload.clientUuid || newUuid(),
+        userId: config.userId,
+        plateNumber: payload.plateNumber,
+        driverName: payload.driverName,
+        company: payload.company ?? null,
+        notes: payload.notes ?? null,
+        answers,
+        inspectedAt: payload.inspectedAt || formatDateTime(),
+        status: 'pending',
+        attempts: 0,
+        lastError: null,
+        createdAt: new Date().toISOString(),
+    };
+
+    await db.tankInspections.add(item);
+    notify();
+
+    return item;
+}
+
+export async function pendingTankInspections() {
+    const rows = (await db.tankInspections.toArray())
+        .filter(belongsToCurrentUser)
+        .sort((a, b) => a.id - b.id);
+
+    return rows.map((item) => ({
+        id: item.id,
+        clientUuid: item.clientUuid,
+        plateNumber: item.plateNumber,
+        driverName: item.driverName,
+        company: item.company,
+        inspectedAt: item.inspectedAt,
+        status: item.status,
+        lastError: item.lastError,
+        answers: (item.answers || []).map((answer) => ({
+            checklistItemId: answer.checklistItemId,
+            result: answer.result,
+            notes: answer.notes,
+        })),
+        photoCount: (item.answers || []).reduce(
+            (total, answer) => total + (answer.photos?.length || 0),
+            0
+        ),
+    }));
+}
+
 function belongsToCurrentUser(item) {
     return config.userId === null || item.userId === config.userId;
 }
@@ -200,7 +264,8 @@ function belongsToCurrentUser(item) {
 export async function queueSummary() {
     const scans = (await db.scans.toArray()).filter(belongsToCurrentUser);
     const incidents = (await db.incidents.toArray()).filter(belongsToCurrentUser);
-    const items = [...scans, ...incidents];
+    const tankInspections = (await db.tankInspections.toArray()).filter(belongsToCurrentUser);
+    const items = [...scans, ...incidents, ...tankInspections];
 
     return {
         pending: items.filter((item) => ['pending', 'syncing'].includes(item.status)).length,
@@ -400,6 +465,100 @@ async function syncIncident(item) {
     return 'failed';
 }
 
+async function syncTankInspection(item) {
+    await db.tankInspections.update(item.id, { status: 'syncing', lastError: null });
+    notify();
+
+    const form = new FormData();
+    form.append('plate_number', item.plateNumber ?? '');
+    form.append('driver_name', item.driverName ?? '');
+    form.append('inspected_at', item.inspectedAt);
+    form.append('client_uuid', item.clientUuid);
+
+    if (item.company) {
+        form.append('company', item.company);
+    }
+
+    if (item.notes) {
+        form.append('notes', item.notes);
+    }
+
+    (item.answers || []).forEach((answer, index) => {
+        form.append(`answers[${index}][checklist_item_id]`, answer.checklistItemId);
+        form.append(`answers[${index}][result]`, answer.result);
+
+        if (answer.notes) {
+            form.append(`answers[${index}][notes]`, answer.notes);
+        }
+
+        (answer.photos || []).forEach((photo, photoIndex) => {
+            form.append(
+                `answers[${index}][photos][]`,
+                photo,
+                photo.name || `foto-tangki-${index + 1}-${photoIndex + 1}.jpg`
+            );
+        });
+    });
+
+    let response;
+    let data = {};
+
+    try {
+        response = await fetch(config.endpoints.tankInspection, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            body: form,
+        });
+        data = await response.json().catch(() => ({}));
+    } catch (error) {
+        await db.tankInspections.update(item.id, {
+            status: 'pending',
+            attempts: item.attempts + 1,
+            lastError: 'Koneksi terputus, akan dicoba lagi.',
+        });
+
+        return 'stop';
+    }
+
+    if (response.ok && data.success) {
+        await db.tankInspections.delete(item.id);
+        notify();
+
+        return 'synced';
+    }
+
+    if (response.status === 419) {
+        await db.tankInspections.update(item.id, {
+            status: 'pending',
+            attempts: item.attempts + 1,
+            lastError: 'Sesi berakhir. Login ulang untuk melanjutkan sinkronisasi.',
+        });
+
+        return 'stop';
+    }
+
+    if (response.status === 429 || response.status >= 500) {
+        await db.tankInspections.update(item.id, {
+            status: 'pending',
+            attempts: item.attempts + 1,
+            lastError: errorMessageFrom(data, 'Server sibuk, akan dicoba lagi.'),
+        });
+
+        return 'stop';
+    }
+
+    await db.tankInspections.update(item.id, {
+        status: 'failed',
+        attempts: item.attempts + 1,
+        lastError: errorMessageFrom(data, 'Ditolak server.'),
+    });
+
+    return 'failed';
+}
+
 export async function syncPending() {
     if (syncing || !navigator.onLine) {
         return { ...(await queueSummary()), synced: 0 };
@@ -440,6 +599,24 @@ export async function syncPending() {
             } else if (result === 'failed') {
                 failed++;
             } else {
+                stopped = true;
+                break;
+            }
+        }
+
+        const tankInspections = stopped ? [] : (await db.tankInspections.toArray())
+            .filter((item) => belongsToCurrentUser(item) && ['pending', 'syncing'].includes(item.status))
+            .sort((a, b) => a.id - b.id);
+
+        for (const item of tankInspections) {
+            const result = await syncTankInspection(item);
+
+            if (result === 'synced') {
+                synced++;
+            } else if (result === 'failed') {
+                failed++;
+            } else {
+                stopped = true;
                 break;
             }
         }
@@ -522,6 +699,9 @@ export async function retryFailed() {
         .filter((item) => item.status === 'failed' && belongsToCurrentUser(item))
         .modify({ status: 'pending', lastError: null });
     await db.incidents
+        .filter((item) => item.status === 'failed' && belongsToCurrentUser(item))
+        .modify({ status: 'pending', lastError: null });
+    await db.tankInspections
         .filter((item) => item.status === 'failed' && belongsToCurrentUser(item))
         .modify({ status: 'pending', lastError: null });
     notify();

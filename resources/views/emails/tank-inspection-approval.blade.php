@@ -11,7 +11,7 @@
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
                     <tr>
                         <td style="background-color:#1e3a5f;color:#ffffff;padding:20px 24px;">
-                            <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:0.75;">Sentinel Guard — Command Center</p>
+                            <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:0.75;">PT. Prakarsa Alam Segar — Command Center</p>
                             <h1 style="margin:6px 0 0;font-size:20px;line-height:1.3;">Permintaan Approval Pengecekan Mobil Tangki</h1>
                         </td>
                     </tr>

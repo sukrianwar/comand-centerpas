@@ -8,6 +8,8 @@ use App\Models\InspectionChecklistItem;
 use App\Models\TankInspection;
 use App\Support\PhotoWatermark;
 use App\Support\TankInspectionNotifier;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,11 +57,39 @@ class MemberTankInspectionController extends Controller
         return view('member.tank-inspections.create', compact('items'));
     }
 
-    public function store(StoreTankInspectionRequest $request): RedirectResponse
+    public function store(StoreTankInspectionRequest $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validated();
         $storedPaths = [];
-        $inspectedAt = now();
+        $clientUuid = $validated['client_uuid'] ?? null;
+        $inspectedAt = ! empty($validated['inspected_at'])
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $validated['inspected_at'], config('app.timezone'))
+            : now();
+
+        if ($clientUuid) {
+            $existing = TankInspection::where('client_uuid', $clientUuid)->first();
+
+            if ($existing) {
+                if ($existing->user_id !== $request->user()->id) {
+                    if ($request->expectsJson()) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'ID sinkronisasi sudah digunakan.',
+                        ], 422);
+                    }
+
+                    return back()
+                        ->withErrors(['client_uuid' => 'ID sinkronisasi sudah digunakan.'])
+                        ->withInput();
+                }
+
+                return $this->successResponse(
+                    $request,
+                    $existing,
+                    "Pengecekan mobil tangki {$existing->code()} sudah tersinkron sebelumnya."
+                );
+            }
+        }
 
         try {
             $items = InspectionChecklistItem::active()->ordered()->get()->keyBy('id');
@@ -86,8 +116,9 @@ class MemberTankInspectionController extends Controller
                 }
             }
 
-            $inspection = DB::transaction(function () use ($request, $validated, $items, $answersByItem, $photoPaths, $inspectedAt) {
+            $inspection = DB::transaction(function () use ($request, $validated, $items, $answersByItem, $photoPaths, $inspectedAt, $clientUuid) {
                 $inspection = TankInspection::create([
+                    'client_uuid' => $clientUuid,
                     'user_id' => $request->user()->id,
                     'plate_number' => $validated['plate_number'],
                     'driver_name' => $validated['driver_name'],
@@ -95,6 +126,7 @@ class MemberTankInspectionController extends Controller
                     'notes' => $validated['notes'] ?? null,
                     'status' => 'pending',
                     'inspected_at' => $inspectedAt,
+                    'synced_at' => now(),
                 ]);
 
                 foreach ($items as $item) {
@@ -175,12 +207,44 @@ class MemberTankInspectionController extends Controller
             $success .= ' Notifikasi approval sedang dinonaktifkan.';
         }
 
+        return $this->successResponse($request, $inspection, $success, $warnings);
+    }
+
+    private function successResponse(
+        Request $request,
+        TankInspection $inspection,
+        string $success,
+        array $warnings = []
+    ): RedirectResponse|JsonResponse {
+        $warning = $warnings !== [] ? implode(' ', $warnings) : null;
+
+        if ($request->expectsJson()) {
+            if (! $request->routeIs('member.tank-inspections.sync')) {
+                session()->flash('success', $success);
+
+                if ($warning) {
+                    session()->flash('warning', $warning);
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => $success,
+                'warning' => $warning,
+                'inspection' => [
+                    'id' => $inspection->id,
+                    'code' => $inspection->code(),
+                ],
+                'redirect' => route('member.tank-inspections.index'),
+            ]);
+        }
+
         $redirect = redirect()
             ->route('member.tank-inspections.index')
             ->with('success', $success);
 
-        if ($warnings !== []) {
-            $redirect->with('warning', implode(' ', $warnings));
+        if ($warning) {
+            $redirect->with('warning', $warning);
         }
 
         return $redirect;

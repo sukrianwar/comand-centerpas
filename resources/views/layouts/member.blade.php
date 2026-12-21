@@ -7,11 +7,12 @@
     <meta name="theme-color" content="#1a1a2e">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="icon" type="image/png" href="{{ asset('images/logo-mark.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     @if(! file_exists(public_path('hot')))
     <link rel="manifest" href="{{ asset('build/manifest.webmanifest') }}">
     @endif
-    <title>{{ config('app.name', 'Sentinel Guard Systems') }} — Member Area</title>
+    <title>{{ config('app.name', 'PT. Prakarsa Alam Segar') }} — Member Area</title>
     <script>window.__MEMBER_USER_ID__ = {{ auth()->id() ?? 'null' }};</script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
@@ -117,9 +118,14 @@
             
             <!-- Sidebar Header -->
             <div class="flex items-center justify-between px-lg py-md border-b border-outline-variant">
-                <div>
-                    <h1 class="text-title-lg font-bold text-primary tracking-tight">Sentinel Guard</h1>
-                    <p class="text-label-md text-secondary mt-1">Member Area</p>
+                <div class="flex items-center gap-sm min-w-0">
+                    <div class="w-9 h-9 rounded-xl border border-outline-variant bg-white p-1 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                        <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="h-full w-full object-contain">
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-title-md font-bold text-primary tracking-tight leading-tight">PT. Prakarsa Alam Segar</h1>
+                        <p class="text-label-md text-secondary mt-1">Member Area</p>
+                    </div>
                 </div>
                 <!-- Close button on mobile -->
                 <button @click="sidebarOpen = false" class="mobile-toggle p-xs text-on-surface-variant hover:bg-surface-container rounded-full">
@@ -188,9 +194,12 @@
                         @endif
                     </h2>
                     <!-- Mobile Title -->
-                    <h2 class="text-title-md font-bold text-primary lg:hidden">
-                        Sentinel Guard
-                    </h2>
+                    <div class="flex items-center gap-sm min-w-0 lg:hidden">
+                        <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="h-7 w-7 object-contain flex-shrink-0">
+                        <h2 class="text-title-md font-bold text-primary truncate max-w-[55vw]">
+                            PT. Prakarsa Alam Segar
+                        </h2>
+                    </div>
                 </div>
                 
                 <div class="flex items-center gap-md">
@@ -199,11 +208,6 @@
                         <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
                         <span class="hidden sm:inline">Online</span>
                     </div>
-                    
-                    <button class="p-sm text-on-surface-variant hover:bg-surface-container hover:text-primary rounded-full transition-all relative">
-                        <span class="material-symbols-outlined text-[26px]">notifications</span>
-                        <span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-surface"></span>
-                    </button>
                     
                     <a href="{{ route('member.profile') }}" title="{{ auth()->user()?->name }}" class="w-10 h-10 rounded-full bg-primary-container border-2 border-primary flex items-center justify-center text-on-primary-container font-bold text-title-md cursor-pointer hover:shadow-lg transition-all">
                         {{ strtoupper(substr(auth()->user()?->name ?? 'U', 0, 2)) }}
@@ -324,6 +328,7 @@
             endpoints: {
                 scan: @js(route('member.patrol.sync')),
                 incident: @js(route('member.incidents.sync')),
+                tankInspection: @js(route('member.tank-inspections.sync')),
             },
         });
 

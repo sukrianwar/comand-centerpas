@@ -5,7 +5,9 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Sentinel Guard Systems') }}</title>
+        <title>{{ config('app.name', 'PT. Prakarsa Alam Segar') }}</title>
+        <link rel="icon" type="image/png" href="{{ asset('images/logo-mark.png') }}">
+        <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -22,14 +24,14 @@
 
             <div class="relative z-10 w-full flex flex-col items-center">
                 <a href="/" class="mb-6">
-                    <x-application-logo class="w-16 h-16 fill-current text-primary" />
+                    <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="w-16 h-16 object-contain">
                 </a>
 
                 <div class="w-full sm:max-w-md px-6 py-7 bg-surface-container-lowest border border-outline-variant/70 shadow-card rounded-3xl">
                     {{ $slot }}
                 </div>
 
-                <p class="mt-6 text-label-md text-secondary">&copy; {{ date('Y') }} Sentinel Guard Systems</p>
+                <p class="mt-6 text-label-md text-secondary">&copy; {{ date('Y') }} PT. Prakarsa Alam Segar</p>
             </div>
         </div>
     </body>

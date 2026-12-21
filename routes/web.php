@@ -152,6 +152,10 @@ Route::middleware(['auth', 'restrict.guard'])->group(function () {
         ->middleware('throttle:10,1')
         ->name('member.tank-inspections.store');
 
+    Route::post('/member/tank-inspections/sync', [MemberTankInspectionController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('member.tank-inspections.sync');
+
     Route::get('/member/tank-inspections/{tankInspection}', [MemberTankInspectionController::class, 'show'])
         ->name('member.tank-inspections.show');
 

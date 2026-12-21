@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Approval Pengecekan Mobil Tangki — {{ $inspection->code() }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo-mark.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     @vite(['resources/css/app.css'])
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
@@ -14,11 +16,11 @@
 <body class="text-on-surface antialiased">
     <div class="mx-auto max-w-3xl px-4 py-8">
         <div class="mb-4 flex items-center gap-sm">
-            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-on-primary">
-                <span class="material-symbols-outlined text-[22px]">shield</span>
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant bg-white p-1 overflow-hidden">
+                <img src="{{ asset('images/logo-mark.png') }}" alt="Logo PT. Prakarsa Alam Segar" class="h-full w-full object-contain">
             </div>
             <div>
-                <p class="text-label-md font-bold uppercase tracking-widest text-secondary">Sentinel Guard — Command Center</p>
+                <p class="text-label-md font-bold uppercase tracking-widest text-secondary">PT. Prakarsa Alam Segar — Command Center</p>
                 <h1 class="text-title-lg font-bold text-on-surface">Approval Pengecekan Mobil Tangki</h1>
             </div>
         </div>

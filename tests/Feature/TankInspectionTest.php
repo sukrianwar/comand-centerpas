@@ -201,7 +201,7 @@ test('tank inspection submission requires all active checklist items and a photo
         'notes' => null,
         'photos' => array_map(
             fn (int $photoIndex) => UploadedFile::fake()->image("dokumentasi-{$index}-{$photoIndex}.png", 800, 600),
-            $index === 0 ? range(1, 4) : range(1, 1)
+            $index === 0 ? range(1, 7) : range(1, 1)
         ),
     ])->values()->all();
 
@@ -227,7 +227,8 @@ test('tank inspection form removes product and seal fields and uses compressed p
         ->assertSee('answers[0][photos][]', false)
         ->assertSee('name="answers[0][photos][]"', false)
         ->assertSee('capture="environment" multiple', false)
-        ->assertSee('Wajib 1–3 foto dokumentasi', false)
+        ->assertSee('Wajib 1–6 foto dokumentasi', false)
+        ->assertSee('Maksimal 6 foto dokumentasi per item.', false)
         ->assertSee('handleSubmit($event)', false)
         ->assertSee('Foto dokumentasi wajib diunggah.', false)
         ->assertSee('tankInspectionForm(1)', false)
@@ -240,6 +241,64 @@ test('tank inspection form removes product and seal fields and uses compressed p
         ->assertDontSee('Jenis Produk')
         ->assertDontSee('Nomor Segel')
         ->assertDontSee('Foto Pengecekan');
+});
+
+test('tank inspection offline sync is idempotent and accepts up to six photos', function () {
+    Storage::fake('local');
+    Mail::fake();
+    config(['tank_inspection.approval_emails' => ['approver@example.com']]);
+    Carbon::setTestNow(Carbon::parse('2026-12-16 12:00:00'));
+
+    $guard = tankInspectionTestUser('Security Guard');
+    $items = tankInspectionTestItems(1);
+    $uuid = (string) Str::uuid();
+
+    $makePayload = fn () => tankInspectionTestPayload($items, [
+        'client_uuid' => $uuid,
+        'inspected_at' => '2026-12-16 09:15:00',
+        'answers' => [[
+            'checklist_item_id' => $items[0]->id,
+            'result' => 'ok',
+            'notes' => null,
+            'photos' => array_map(
+                fn (int $photoIndex) => UploadedFile::fake()->image("offline-{$photoIndex}.png", 400, 300),
+                range(1, 6)
+            ),
+        ]],
+    ]);
+
+    $this->actingAs($guard)
+        ->post(route('member.tank-inspections.sync'), $makePayload(), ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('inspection.code', '#TNK-0001');
+
+    $this->actingAs($guard)
+        ->post(route('member.tank-inspections.sync'), $makePayload(), ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    $inspection = TankInspection::firstOrFail();
+
+    expect(TankInspection::count())->toBe(1)
+        ->and($inspection->client_uuid)->toBe($uuid)
+        ->and($inspection->inspected_at->toDateTimeString())->toBe('2026-12-16 09:15:00')
+        ->and($inspection->synced_at)->not->toBeNull()
+        ->and($inspection->answers()->first()->photos()->count())->toBe(6);
+
+    $this->assertDatabaseCount('file_storage', 6);
+    Mail::assertQueued(TankInspectionApprovalMail::class, 1);
+});
+
+test('tank inspection index renders offline queue support', function () {
+    $guard = tankInspectionTestUser('Security Guard');
+
+    $this->actingAs($guard)
+        ->get(route('member.tank-inspections.index'))
+        ->assertOk()
+        ->assertSee('tankInspectionIndex()', false)
+        ->assertSee('Menunggu sinkronisasi')
+        ->assertSee('Mode offline', false);
 });
 
 test('approver can approve via signed email link without login', function () {
