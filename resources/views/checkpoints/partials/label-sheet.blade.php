@@ -56,6 +56,7 @@
         }
 
         aside.cc-sidebar,
+        .cc-overlay,
         header,
         main > .border-amber-300,
         .no-print {
