@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\Shift;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 function dashboardUserWithRole(string $roleName): User
 {
@@ -641,4 +642,172 @@ test('chart range kustom divalidasi tanggal, urutan, batas 90 hari, dan tanggal 
     $this->actingAs($admin)
         ->get('/dashboard?chart_range=custom&chart_from=2026-11-01&chart_to=2026-12-01')
         ->assertSessionHasErrors('chart_to');
+});
+
+test('dashboard snapshot endpoint returns live polling payload', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+    $guard = dashboardUserWithRole('Security Guard');
+    $area = dashboardArea();
+    $checkpoint = dashboardCheckpoint($area, 'CP Snapshot');
+    $schedule = dashboardSchedule($area, 'Rute Snapshot', '08:00:00', '10:00:00', 'scheduled', [$checkpoint->id]);
+
+    dashboardScan($schedule, $checkpoint, $guard, Carbon::parse('2026-11-19 09:00:00'));
+
+    Incident::create([
+        'user_id' => $guard->id,
+        'area_id' => $area->id,
+        'title' => 'Insiden Snapshot',
+        'category' => 'lainnya',
+        'description' => 'Temuan saat patroli.',
+        'priority' => 'high',
+        'status' => 'new',
+        'reported_at' => Carbon::parse('2026-11-19 10:00:00'),
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot'))
+        ->assertOk()
+        ->assertJsonPath('stats.total_routes', 1)
+        ->assertJsonPath('stats.completed_on_time', 1)
+        ->assertJsonPath('stats.waiting_checkpoints', 0)
+        ->assertJsonPath('stats.missed_checkpoints', 0)
+        ->assertJsonPath('stats.incidents_today', 1)
+        ->assertJsonPath('patrol_status.sudah', 1)
+        ->assertJsonPath('recent_logs.0.checkpoint_name', 'CP Snapshot')
+        ->assertJsonPath('recent_logs.0.user_name', $guard->name)
+        ->assertJsonPath('recent_incidents.0.title', 'Insiden Snapshot')
+        ->assertJsonPath('weekly.range_key', '7')
+        ->assertJsonPath('weekly.day_count', 7)
+        ->assertJsonPath('poll_interval', 30);
+
+    expect($response->json('version'))->toBeString()->not->toBeEmpty()
+        ->and($response->json('cards'))->toHaveKeys(['routes', 'completed', 'waiting', 'missed'])
+        ->and($response->json('weekly.days'))->toHaveCount(7)
+        ->and($response->json('today'))->toBe('2026-11-19');
+});
+
+test('dashboard snapshot endpoint respects chart range and validates custom range', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+
+    $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot', ['chart_range' => 14]))
+        ->assertOk()
+        ->assertJsonPath('weekly.range_key', '14')
+        ->assertJsonPath('weekly.day_count', 14);
+
+    $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot', [
+            'chart_range' => 'custom',
+            'chart_from' => '2026-11-10',
+            'chart_to' => '2026-11-15',
+        ]))
+        ->assertOk()
+        ->assertJsonPath('weekly.range_key', 'custom')
+        ->assertJsonCount(6, 'weekly.days');
+
+    $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot', ['chart_range' => 'custom']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['chart_from', 'chart_to']);
+});
+
+test('dashboard snapshot endpoint requires command center access', function () {
+    $guard = dashboardUserWithRole('Security Guard');
+
+    $this->get(route('dashboard.snapshot'))
+        ->assertRedirect(route('login'));
+
+    $this->actingAs($guard)
+        ->get(route('dashboard.snapshot'))
+        ->assertRedirect(route('member.dashboard'));
+});
+
+test('dashboard snapshot is cached until ttl expires', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+    config(['dashboard.cache_ttl' => 60]);
+    Cache::flush();
+
+    $admin = dashboardUserWithRole('Admin');
+    $guard = dashboardUserWithRole('Security Guard');
+    $area = dashboardArea();
+
+    $first = $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot'))
+        ->assertOk()
+        ->assertJsonPath('stats.incidents_today', 0);
+
+    Incident::create([
+        'user_id' => $guard->id,
+        'area_id' => $area->id,
+        'title' => 'Insiden Setelah Cache',
+        'category' => 'lainnya',
+        'priority' => 'medium',
+        'status' => 'new',
+        'reported_at' => Carbon::parse('2026-11-19 12:00:00'),
+    ]);
+
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:02'));
+
+    $second = $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot'))
+        ->assertOk()
+        ->assertJsonPath('stats.incidents_today', 0);
+
+    expect($second->json('version'))->toBe($first->json('version'));
+
+    Cache::flush();
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:05'));
+
+    $third = $this->actingAs($admin)
+        ->getJson(route('dashboard.snapshot'))
+        ->assertOk()
+        ->assertJsonPath('stats.incidents_today', 1);
+
+    expect($third->json('version'))->not->toBe($first->json('version'));
+});
+
+test('dashboard view exposes initial live snapshot for polling', function () {
+    Carbon::setTestNow(Carbon::parse('2026-11-19 12:00:00'));
+
+    $admin = dashboardUserWithRole('Admin');
+
+    $response = $this->actingAs($admin)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertSee('dashboardLive', false);
+
+    $live = $response->viewData('liveSnapshot');
+
+    expect($live['poll_interval'])->toBe(30)
+        ->and($live['today'])->toBe('2026-11-19')
+        ->and($live['stats'])->toHaveKeys([
+            'active_guards',
+            'total_routes',
+            'completed_on_time',
+            'completion_percentage',
+            'waiting_checkpoints',
+            'missed_checkpoints',
+            'incidents_today',
+        ])
+        ->and($live['weekly']['days'])->toHaveCount(7);
+});
+
+test('dashboard chart section stays inside the live polling root', function () {
+    $admin = dashboardUserWithRole('Admin');
+
+    $html = $this->actingAs($admin)->get('/dashboard')->assertOk()->getContent();
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML($html);
+    $xpath = new DOMXPath($dom);
+
+    $roots = $xpath->query('//*[starts-with(@x-data, "dashboardLive(")]');
+
+    expect($roots->length)->toBe(1)
+        ->and($xpath->query('.//*[@id="monitoring-patroli"]', $roots->item(0))->length)->toBe(1)
+        ->and($xpath->query('.//*[@x-html="chartSvg"]', $roots->item(0))->length)->toBe(1);
 });

@@ -39,6 +39,9 @@ Route::middleware(['auth', 'commandcenter'])->group(function () {
     Route::get('/dashboard/missed-checkpoints', [DashboardController::class, 'missedCheckpoints'])
         ->name('dashboard.missed-checkpoints');
 
+    Route::get('/dashboard/snapshot', [DashboardController::class, 'snapshot'])
+        ->name('dashboard.snapshot');
+
     // Riwayat patroli (Supervisor, Admin, Super Admin)
     Route::get('/patrol-history', [PatrolHistoryController::class, 'index'])
         ->name('patrol-history.index');
